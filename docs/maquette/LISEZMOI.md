@@ -1,0 +1,1 @@
+Déposez ici l'export HTML autonome de la maquette « Interface d'administration » (référence visuelle de chaque écran).

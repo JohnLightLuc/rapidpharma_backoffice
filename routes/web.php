@@ -1,0 +1,114 @@
+<?php
+
+use App\Http\Controllers\Admin;
+use Illuminate\Support\Facades\Route;
+
+Route::redirect('/', '/admin');
+
+Route::prefix('admin')->name('admin.')->group(function () {
+    // Connexion par e-mail + code OTP
+    Route::middleware('guest:admin')->group(function () {
+        Route::get('login', [Admin\AuthController::class, 'showLogin'])->name('login');
+        Route::post('login', [Admin\AuthController::class, 'sendCode'])->middleware('throttle:5,1')->name('login.send');
+        Route::get('login/code', [Admin\AuthController::class, 'showCode'])->name('login.code');
+        Route::post('login/code', [Admin\AuthController::class, 'verifyCode'])->middleware('throttle:10,1')->name('login.verify');
+        Route::post('login/resend', [Admin\AuthController::class, 'resend'])->middleware('throttle:3,1')->name('login.resend');
+        Route::get('invitation/{token}', [Admin\AuthController::class, 'acceptInvite'])->name('invite.accept');
+    });
+
+    Route::middleware('auth:admin')->group(function () {
+        Route::post('logout', [Admin\AuthController::class, 'logout'])->name('logout');
+        Route::get('/', [Admin\DashboardController::class, 'index'])->middleware('access:dash')->name('dashboard');
+
+        // Officines
+        Route::middleware('access:kyc')->group(function () {
+            Route::get('kyc', [Admin\KycController::class, 'index'])->name('kyc.index');
+            Route::get('kyc/{pharmacy}', [Admin\KycController::class, 'show'])->name('kyc.show');
+            Route::post('kyc/{pharmacy}/decision', [Admin\KycController::class, 'decide'])->middleware('access:kyc,w')->name('kyc.decide');
+        });
+        Route::middleware('access:pharmas')->group(function () {
+            Route::get('pharmacies', [Admin\PharmacyController::class, 'index'])->name('pharmacies.index');
+            Route::get('pharmacies/{pharmacy}', [Admin\PharmacyController::class, 'show'])->name('pharmacies.show');
+            Route::post('pharmacies/{pharmacy}/status', [Admin\PharmacyController::class, 'status'])->middleware('access:pharmas,w')->name('pharmacies.status');
+        });
+        Route::middleware('access:boxes')->group(function () {
+            Route::get('box', [Admin\BoxController::class, 'index'])->name('boxes.index');
+            Route::get('box/create', [Admin\BoxController::class, 'create'])->middleware('access:boxes,w')->name('boxes.create');
+            Route::post('box', [Admin\BoxController::class, 'store'])->middleware('access:boxes,w')->name('boxes.store');
+            Route::get('box/{box}', [Admin\BoxController::class, 'show'])->name('boxes.show');
+            Route::post('box/{box}/toggle', [Admin\BoxController::class, 'toggle'])->middleware('access:boxes,w')->name('boxes.toggle');
+            Route::post('box/{box}/collect', [Admin\BoxController::class, 'collect'])->middleware('access:boxes,w')->name('boxes.collect');
+        });
+        Route::middleware('access:garde')->group(function () {
+            Route::get('garde', [Admin\GardeController::class, 'index'])->name('garde.index');
+            Route::post('garde/{month}', [Admin\GardeController::class, 'save'])->middleware('access:garde,w')->name('garde.save');
+            Route::post('garde/{month}/publish', [Admin\GardeController::class, 'publish'])->middleware('access:garde,w')->name('garde.publish');
+        });
+        Route::middleware('access:orgs')->group(function () {
+            Route::get('organismes', [Admin\OrganismeController::class, 'index'])->name('organismes.index');
+            Route::post('organismes', [Admin\OrganismeController::class, 'store'])->middleware('access:orgs,w')->name('organismes.store');
+            Route::post('organismes/{organisme}/validate', [Admin\OrganismeController::class, 'approve'])->middleware('access:orgs,w')->name('organismes.approve');
+            Route::post('organismes/{organisme}/merge', [Admin\OrganismeController::class, 'merge'])->middleware('access:orgs,w')->name('organismes.merge');
+            Route::post('organismes/{organisme}/reject', [Admin\OrganismeController::class, 'reject'])->middleware('access:orgs,w')->name('organismes.reject');
+        });
+
+        // Patients
+        Route::middleware('access:clients')->group(function () {
+            Route::get('clients', [Admin\ClientController::class, 'index'])->name('clients.index');
+            Route::get('clients/{client}', [Admin\ClientController::class, 'show'])->name('clients.show');
+            Route::post('clients/{client}/status', [Admin\ClientController::class, 'status'])->middleware('access:clients,w')->name('clients.status');
+            Route::post('clients/{client}/credit', [Admin\ClientController::class, 'credit'])->middleware('access:clients,w')->name('clients.credit');
+        });
+        Route::middleware('access:searches')->group(function () {
+            Route::get('recherches', [Admin\SearchController::class, 'index'])->name('searches.index');
+            Route::get('recherches/{search}', [Admin\SearchController::class, 'show'])->name('searches.show');
+            Route::post('recherches/{search}/recredit', [Admin\SearchController::class, 'recredit'])->middleware('access:searches,w')->name('searches.recredit');
+        });
+        Route::get('abonnements', [Admin\SubscriptionController::class, 'index'])->middleware('access:subs')->name('subscriptions.index');
+        Route::get('sante', [Admin\SanteController::class, 'index'])->middleware('access:sante')->name('sante.index');
+
+        // Finances
+        Route::get('tresorerie', [Admin\TreasuryController::class, 'index'])->middleware('access:treso')->name('treasury.index');
+        Route::get('paiements', [Admin\PaymentController::class, 'index'])->middleware('access:pays')->name('payments.index');
+        Route::middleware('access:tarifs')->group(function () {
+            Route::get('tarification', [Admin\PricingController::class, 'edit'])->name('pricing.edit');
+            Route::put('tarification', [Admin\PricingController::class, 'update'])->middleware('access:tarifs,w')->name('pricing.update');
+        });
+
+        // Support & qualité
+        Route::middleware('access:tickets')->group(function () {
+            Route::get('tickets', [Admin\TicketController::class, 'index'])->name('tickets.index');
+            Route::get('tickets/{ticket}', [Admin\TicketController::class, 'show'])->name('tickets.show');
+            Route::middleware('access:tickets,w')->group(function () {
+                Route::post('tickets/{ticket}/take', [Admin\TicketController::class, 'take'])->name('tickets.take');
+                Route::post('tickets/{ticket}/assign', [Admin\TicketController::class, 'assign'])->name('tickets.assign');
+                Route::post('tickets/{ticket}/status', [Admin\TicketController::class, 'status'])->name('tickets.status');
+                Route::post('tickets/{ticket}/messages', [Admin\TicketController::class, 'reply'])->name('tickets.reply');
+                Route::post('tickets/{ticket}/recredit', [Admin\TicketController::class, 'recredit'])->name('tickets.recredit');
+                Route::post('tickets/{ticket}/close', [Admin\TicketController::class, 'close'])->name('tickets.close');
+                Route::post('tickets/{ticket}/reopen', [Admin\TicketController::class, 'reopen'])->name('tickets.reopen');
+            });
+        });
+        Route::middleware('access:content')->group(function () {
+            Route::get('contenus', [Admin\ContentController::class, 'index'])->name('content.index');
+            Route::post('contenus/{article}/{action}', [Admin\ContentController::class, 'moderate'])->middleware('access:content,w')
+                ->whereIn('action', ['publish', 'remove', 'restore'])->name('content.moderate');
+        });
+
+        // Configuration
+        Route::middleware('access:params')->group(function () {
+            Route::get('parametres', [Admin\ParamsController::class, 'edit'])->name('params.edit');
+            Route::put('parametres', [Admin\ParamsController::class, 'update'])->middleware('access:params,w')->name('params.update');
+        });
+        Route::middleware('access:admins')->group(function () {
+            Route::get('administrateurs', [Admin\AdminController::class, 'index'])->name('admins.index');
+            Route::get('administrateurs/{admin}', [Admin\AdminController::class, 'show'])->name('admins.show');
+            Route::middleware('access:admins,w')->group(function () {
+                Route::post('administrateurs', [Admin\AdminController::class, 'invite'])->name('admins.invite');
+                Route::post('administrateurs/{admin}/role', [Admin\AdminController::class, 'role'])->name('admins.role');
+                Route::post('administrateurs/{admin}/status', [Admin\AdminController::class, 'status'])->name('admins.status');
+            });
+            Route::get('journal', [Admin\AdminController::class, 'journal'])->name('admins.journal');
+        });
+    });
+});
