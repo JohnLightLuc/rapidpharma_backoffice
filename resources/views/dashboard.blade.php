@@ -24,7 +24,7 @@
         <thead><tr><th>Réf.</th><th>Client</th><th>Mode</th><th>Statut</th><th>Date</th></tr></thead>
         <tbody>
         @forelse ($latest as $s)
-            <tr><td>{{ $s['ref'] }}</td><td>{{ $s['client'] }}</td><td>{{ ucfirst($s['mode']) }}</td><td>@include('partials.status', ['status' => $s['status']])</td><td>{{ \Illuminate\Support\Carbon::parse($s['created_at'])->format('d/m H:i') }}</td></tr>
+            <tr><td>{{ $s['ref'] }}</td><td>{{ $s['client'] }}</td><td>{{ ucfirst($s['mode']) }}</td><td>@include('partials.status', ['status' => $s['status']])</td><td>@jourheure($s['created_at'])</td></tr>
         @empty
             <tr><td colspan="5" style="color:var(--rp-muted)">Aucune recherche.</td></tr>
         @endforelse

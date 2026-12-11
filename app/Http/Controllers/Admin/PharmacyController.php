@@ -2,43 +2,38 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Pharmacy;
-use App\Services\AuditService;
 use Illuminate\Http\Request;
 
+/** Pharmacies validées. Les dossiers en cours ou refusés sont dans les inscriptions. */
 class PharmacyController extends Controller
 {
+    public function __construct(private ApiClient $api) {}
+
     public function index(Request $request)
     {
-        $q = Pharmacy::query()->whereNotIn('status', ['pending', 'more', 'rejected'])->with('box');
-        if ($s = $request->get('q')) {
-            $q->where(fn ($w) => $w->where('name', 'like', "%$s%")->orWhere('commune', 'like', "%$s%")->orWhere('code', 'like', "%$s%"));
-        }
-        if ($st = $request->get('status')) {
-            $q->where('status', $st);
-        }
+        $filters = $request->only('status', 'q', 'page');
 
-        return view('pharmacies.index', ['pharmacies' => $q->orderBy('name')->paginate(25)->withQueryString()]);
+        return view('pharmacies.index', $this->api->get('pharmacies', $filters) + ['status' => $filters['status'] ?? null]);
     }
 
-    public function show(Pharmacy $pharmacy)
+    public function show(string $code)
     {
-        return view('pharmacies.show', [
-            'p' => $pharmacy->load('users', 'organismes', 'box'),
-            'stats' => [
-                'responses' => $pharmacy->responses()->count(),
-                'avg_seconds' => (int) $pharmacy->responses()->avg('answer_seconds'),
-            ],
-        ]);
+        $result = $this->api->get("pharmacies/{$code}");
+
+        return view('pharmacies.show', ['p' => $result['data'], 'stats' => $result['stats']]);
     }
 
-    public function status(Request $request, Pharmacy $pharmacy)
+    public function activity(Request $request, string $code)
     {
-        $data = $request->validate(['status' => ['required', 'in:active,suspended,removed'], 'reason' => ['nullable', 'string', 'max:500']]);
-        $pharmacy->update(['status' => $data['status'], 'unanswered_streak' => $data['status'] === 'active' ? 0 : $pharmacy->unanswered_streak]);
-        AuditService::log('Officine · '.$data['status'], $pharmacy->name, ['reason' => $data['reason'] ?? null]);
+        return view('pharmacies.activity', $this->api->get("pharmacies/{$code}/activity", $request->only('q', 'page')) + ['code' => $code]);
+    }
 
-        return back()->with('status', 'Statut mis à jour.');
+    public function status(Request $request, string $code)
+    {
+        $this->api->post("pharmacies/{$code}/status", $request->only('status', 'reason'));
+
+        return redirect()->route('admin.pharmacies.show', $code)->with('status', 'Statut mis à jour. Le titulaire est notifié.');
     }
 }

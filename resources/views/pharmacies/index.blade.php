@@ -3,16 +3,17 @@
 @section('title', 'Pharmacies')
 @section('content')
 <div class="card">
+    @include('partials.filters', ['tabs' => ['' => 'Toutes', 'active' => 'Actives', 'inactive' => 'Inactives', 'suspended' => 'Suspendues', 'removed' => 'Retirées'], 'placeholder' => 'Nom, code, commune, quartier'])
     <table class="table">
-        <thead><tr><th>Code</th><th>Officine</th><th>Commune</th><th>Box</th><th>Statut</th></tr></thead>
+        <thead><tr><th>Code</th><th>Officine</th><th>Commune</th><th>Box</th><th>Requêtes sans réponse de suite</th><th>Statut</th></tr></thead>
         <tbody>
-        @forelse ($pharmacies as $x)
-            <tr><td>{{ $x->code }}</td><td><a href="{{ route('admin.pharmacies.show', $x) }}">{{ $x->name }}</a></td><td>{{ $x->commune }}</td><td>{{ $x->box->code ?? '—' }}</td><td>@include('partials.status', ['status' => $x->status])</td></tr>
+        @forelse ($data as $x)
+            <tr><td>{{ $x['code'] }}</td><td><a href="{{ route('admin.pharmacies.show', $x['code']) }}">{{ $x['name'] }}</a>@if ($x['garde_until']) <span class="pill pill-info">De garde</span>@endif</td><td>{{ $x['commune'] ?? $x['ville'] }}</td><td>{{ $x['box'] ?? '—' }}</td><td>{{ $x['unanswered_streak'] }}</td><td>@include('partials.status', ['status' => $x['status']])</td></tr>
         @empty
-            <tr><td colspan="5" style="color:var(--rp-muted)">Aucun élément.</td></tr>
+            <tr><td colspan="6" style="color:var(--rp-muted)">Aucune pharmacie.</td></tr>
         @endforelse
         </tbody>
     </table>
-    @if (method_exists($pharmacies, 'links')) {{ $pharmacies->links() }} @endif
+    @include('partials.pager')
 </div>
 @endsection

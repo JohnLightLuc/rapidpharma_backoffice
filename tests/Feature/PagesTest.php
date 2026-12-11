@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Admin;
 use App\Models\Client;
 use App\Models\CollectionBox;
-use App\Models\Pharmacy;
 use App\Models\Search;
 use App\Models\Ticket;
 use Database\Seeders\DemoSeeder;
@@ -60,7 +59,6 @@ class PagesTest extends TestCase
 
         foreach ([
             'admin.admins.show' => Admin::all(), 'admin.clients.show' => Client::all(), 'admin.boxes.show' => CollectionBox::all(),
-            'admin.kyc.show' => Pharmacy::where('status', 'pending')->get(), 'admin.pharmacies.show' => Pharmacy::where('status', 'active')->get(),
             'admin.searches.show' => Search::all(), 'admin.tickets.show' => Ticket::all(),
         ] as $route => $models) {
             $this->assertNotEmpty($models, $route);

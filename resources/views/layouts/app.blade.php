@@ -23,7 +23,7 @@
             @if ($items->isNotEmpty())
                 <div class="nav-section">{{ $section['section'] }}</div>
                 @foreach ($items as [$key, $label, $icon, $route])
-                    <a href="{{ route($route) }}" title="{{ $label }}" class="nav-item {{ request()->routeIs(\Illuminate\Support\Str::beforeLast($route, '.').'*') ? 'active' : '' }}">
+                    <a href="{{ route($route) }}" title="{{ $label }}" class="nav-item {{ request()->routeIs($route, preg_replace('/\.(index|edit)$/', '.*', $route)) ? 'active' : '' }}">
                         <span class="ms">{{ $icon }}</span><span class="nav-label">{{ $label }}</span>
                         @if ($n = $badges[['kyc' => 'applications', 'tickets' => 'tickets'][$key] ?? ''] ?? 0)<span class="nav-badge nav-label">{{ $n }}</span>@endif
                     </a>

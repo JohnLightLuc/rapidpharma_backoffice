@@ -25,6 +25,12 @@ class Dashboard
         return Cache::get($this->key()) ?? rescue(fn () => $this->counts($this->fetch()), [], false);
     }
 
+    /** À appeler après une action qui change un nombre à traiter. */
+    public function forgetBadges(): void
+    {
+        Cache::forget($this->key());
+    }
+
     private function counts(array $data): array
     {
         return array_column($data['alerts'], 'count', 'key');

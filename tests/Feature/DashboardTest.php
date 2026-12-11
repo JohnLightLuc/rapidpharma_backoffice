@@ -25,7 +25,7 @@ class DashboardTest extends TestCase
         $this->signIn();
 
         $this->get('/admin')->assertOk()
-            ->assertSeeInOrder(['1 234', '87 %', 'Inscriptions à valider', '41', 'Pharmacies sans réponse répétées', 'RQ-1', 'Awa &lt;b&gt;', 'Répondue', '11/12 09:05'], false)
+            ->assertSeeInOrder(['1 234', '87 %', 'Inscriptions à valider', '41', 'Pharmacies sans réponse répétées', 'RQ-1', 'Awa &lt;b&gt;', 'Répondue', '11/12/2026 09:05'], false)
             ->assertSee('<span class="nav-badge nav-label">41</span>', false)
             ->assertDontSee('pas encore relié');
     }
@@ -46,7 +46,7 @@ class DashboardTest extends TestCase
 
         foreach (collect(config('navigation'))->flatMap(fn ($s) => $s['items']) as [$module, , , $route]) {
             $response = $this->get(route($route))->assertOk();
-            $module === 'dash' ? $response->assertDontSee('pas encore relié') : $response->assertSee('pas encore relié');
+            in_array($module, config('rapidpharma.api.modules'), true) ? $response->assertDontSee('pas encore relié') : $response->assertSee('pas encore relié');
         }
         $this->get(route('admin.clients.show', $client))->assertOk()->assertDontSee('Créditer');
         $this->get(route('admin.tickets.show', Ticket::first()))->assertOk();

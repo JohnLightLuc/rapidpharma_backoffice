@@ -36,7 +36,7 @@ Les modules déjà reliés sont listés dans `config/rapidpharma.php` (`api.modu
 
 | Relié | À relier |
 |---|---|
-| Connexion, invitation, tableau de bord | Tous les autres modules |
+| Connexion, invitation, tableau de bord, inscriptions (KYC), pharmacies | Tous les autres modules |
 
 ### Essai rapide sans MySQL
 
@@ -49,7 +49,7 @@ php artisan db:seed --class=DemoSeeder
 php artisan serve --port=8001
 ```
 
-`DemoSeeder` remplit les écrans pas encore reliés à l'API avec des données fictives (clients, recherches, tickets, KYC, paiements…). Il refuse de s'exécuter en production.
+`DemoSeeder` remplit les écrans pas encore reliés à l'API avec des données fictives (clients, recherches, tickets, paiements…). Il refuse de s'exécuter en production.
 
 ## Tests
 

@@ -5,6 +5,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
 
+// Ces valeurs sont reprises dans les adresses de l'API.
+Route::pattern('code', '[A-Za-z0-9-]+');
+Route::pattern('type', '[a-z_]+');
+
 // Lien envoyé par l'API dans l'e-mail d'invitation
 Route::middleware('guest:admin')->name('admin.')->group(function () {
     Route::get('invitation/{token}', [Admin\AuthController::class, 'showInvite'])->name('invite.show');
@@ -29,13 +33,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Officines
         Route::middleware('access:kyc')->group(function () {
             Route::get('kyc', [Admin\KycController::class, 'index'])->name('kyc.index');
-            Route::get('kyc/{pharmacy}', [Admin\KycController::class, 'show'])->name('kyc.show');
-            Route::post('kyc/{pharmacy}/decision', [Admin\KycController::class, 'decide'])->middleware('access:kyc,w')->name('kyc.decide');
+            Route::get('kyc/{code}', [Admin\KycController::class, 'show'])->name('kyc.show');
+            Route::get('kyc/{code}/pieces/{type}', [Admin\KycController::class, 'document'])->name('kyc.document');
+            Route::post('kyc/{code}/pieces/{type}', [Admin\KycController::class, 'check'])->middleware('access:kyc,w')->name('kyc.check');
+            Route::post('kyc/{code}/decision', [Admin\KycController::class, 'decide'])->middleware('access:kyc,w')->name('kyc.decide');
         });
         Route::middleware('access:pharmas')->group(function () {
             Route::get('pharmacies', [Admin\PharmacyController::class, 'index'])->name('pharmacies.index');
-            Route::get('pharmacies/{pharmacy}', [Admin\PharmacyController::class, 'show'])->name('pharmacies.show');
-            Route::post('pharmacies/{pharmacy}/status', [Admin\PharmacyController::class, 'status'])->middleware('access:pharmas,w')->name('pharmacies.status');
+            Route::get('pharmacies/{code}', [Admin\PharmacyController::class, 'show'])->name('pharmacies.show');
+            Route::get('pharmacies/{code}/activite', [Admin\PharmacyController::class, 'activity'])->name('pharmacies.activity');
+            Route::post('pharmacies/{code}/status', [Admin\PharmacyController::class, 'status'])->middleware('access:pharmas,w')->name('pharmacies.status');
         });
         Route::middleware('access:boxes')->group(function () {
             Route::get('box', [Admin\BoxController::class, 'index'])->name('boxes.index');

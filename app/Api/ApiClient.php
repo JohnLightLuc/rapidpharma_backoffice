@@ -20,6 +20,11 @@ class ApiClient
         return $this->send('POST', $path, ['json' => $body]);
     }
 
+    public function put(string $path, array $body = []): array
+    {
+        return $this->send('PUT', $path, ['json' => $body]);
+    }
+
     /** Le jeton reste côté serveur, chiffré dans la session : le navigateur ne le reçoit jamais. */
     public function remember(string $token): void
     {

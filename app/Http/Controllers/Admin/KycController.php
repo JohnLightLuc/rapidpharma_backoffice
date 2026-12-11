@@ -2,47 +2,52 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
+use App\Api\Dashboard;
 use App\Http\Controllers\Controller;
-use App\Models\Pharmacy;
-use App\Services\AuditService;
 use Illuminate\Http\Request;
 
+/** Dossiers d'inscription des pharmacies (RG-20 à RG-23). Les règles sont appliquées par l'API. */
 class KycController extends Controller
 {
+    public function __construct(private ApiClient $api) {}
+
     public function index(Request $request)
     {
-        $status = $request->get('status', 'pending');
+        $filters = $request->only('status', 'q', 'page');
 
-        return view('kyc.index', [
-            'pharmacies' => Pharmacy::where('status', $status)->latest()->paginate(20),
-            'status' => $status,
-            'counts' => Pharmacy::selectRaw('status, count(*) c')->groupBy('status')->pluck('c', 'status'),
-        ]);
+        return view('kyc.index', $this->api->get('applications', $filters) + ['status' => $filters['status'] ?? 'pending']);
     }
 
-    public function show(Pharmacy $pharmacy)
+    public function show(string $code)
     {
-        return view('kyc.show', ['p' => $pharmacy->load('documents')]);
+        return view('kyc.show', ['p' => $this->api->get("applications/{$code}")['data']]);
     }
 
-    public function decide(Request $request, Pharmacy $pharmacy)
+    /** Le lien d'une pièce n'est valable que 15 minutes : on en demande un neuf à chaque ouverture. */
+    public function document(string $code, string $type)
     {
-        $data = $request->validate([
-            'decision' => ['required', 'in:approve,more,reject'],
-            'reason' => ['required_unless:decision,approve', 'nullable', 'string', 'max:500'],
-        ]);
+        $documents = $this->api->get("applications/{$code}")['data']['documents'];
+        $url = collect($documents)->firstWhere('type', $type)['url'] ?? null;
+        abort_unless($url, 404);
 
-        // Validation impossible tant qu'un document n'est pas conforme.
-        if ($data['decision'] === 'approve' && $pharmacy->documents()->where('check', '!=', 'ok')->exists()) {
-            return back()->withErrors(['decision' => 'Tous les documents doivent être vérifiés conformes.']);
-        }
+        return redirect()->away($url);
+    }
 
-        $pharmacy->update([
-            'status' => ['approve' => 'active', 'more' => 'more', 'reject' => 'rejected'][$data['decision']],
-            'validated_at' => $data['decision'] === 'approve' ? now() : null,
-        ]);
-        AuditService::log('KYC · '.$data['decision'], $pharmacy->name, ['reason' => $data['reason'] ?? null]);
+    public function check(Request $request, string $code, string $type)
+    {
+        $this->api->put("applications/{$code}/documents/{$type}", $request->only('check'));
 
-        return redirect()->route('admin.kyc.index')->with('status', 'Décision enregistrée pour '.$pharmacy->name.'.');
+        return redirect()->route('admin.kyc.show', $code)->with('status', 'Vérification enregistrée.');
+    }
+
+    public function decide(Request $request, string $code, Dashboard $dashboard)
+    {
+        $result = $this->api->post("applications/{$code}/decision", $request->only('decision', 'reason'));
+        $dashboard->forgetBadges();
+        $message = 'Décision enregistrée pour '.$result['data']['name'].'. ';
+        $message .= $result['notified'] ? 'Le titulaire est prévenu par SMS.' : "Le SMS n'est pas parti : prévenez le titulaire par téléphone.";
+
+        return redirect()->route('admin.kyc.index')->with('status', $message);
     }
 }

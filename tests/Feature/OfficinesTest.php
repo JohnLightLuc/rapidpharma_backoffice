@@ -24,36 +24,6 @@ class OfficinesTest extends TestCase
         $this->actingAs(Admin::factory()->role('ref')->create(), 'admin');
     }
 
-    public function test_rg21_reason_is_required_to_refuse_a_pharmacy(): void
-    {
-        $p = Pharmacy::factory()->pending()->create();
-        $this->post(route('admin.kyc.decide', $p), ['decision' => 'reject'])->assertSessionHasErrors('reason');
-        $this->post(route('admin.kyc.decide', $p), ['decision' => 'reject', 'reason' => 'Document illisible'])->assertSessionHasNoErrors();
-        $this->assertSame('rejected', $p->fresh()->status);
-    }
-
-    public function test_rg22_approval_requires_checked_documents(): void
-    {
-        $p = Pharmacy::factory()->pending()->create();
-        $doc = $p->documents()->create(['type' => 'facade', 'path' => 'x.jpg']);
-        $this->post(route('admin.kyc.decide', $p), ['decision' => 'approve'])->assertSessionHasErrors('decision');
-        $this->assertSame('pending', $p->fresh()->status);
-
-        $doc->update(['check' => 'ok']);
-        $this->post(route('admin.kyc.decide', $p), ['decision' => 'approve'])->assertSessionHasNoErrors();
-        $this->assertSame('active', $p->fresh()->status);
-        $this->assertNotNull($p->fresh()->validated_at);
-    }
-
-    public function test_pharmacy_can_be_suspended_then_reactivated(): void
-    {
-        $p = Pharmacy::factory()->create(['unanswered_streak' => 5]);
-        $this->post(route('admin.pharmacies.status', $p), ['status' => 'suspended', 'reason' => 'Ignore les recherches']);
-        $this->assertSame('suspended', $p->fresh()->status);
-        $this->post(route('admin.pharmacies.status', $p), ['status' => 'active']);
-        $this->assertSame(0, $p->fresh()->unanswered_streak);
-    }
-
     public function test_rg80_rg82_box_creation(): void
     {
         Storage::fake('public');
