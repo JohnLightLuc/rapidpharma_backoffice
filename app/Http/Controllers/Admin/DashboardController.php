@@ -2,43 +2,36 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\Dashboard;
 use App\Http\Controllers\Controller;
-use App\Models\Client;
-use App\Models\CollectionBox;
-use App\Models\Pharmacy;
-use App\Models\Reservation;
-use App\Models\Search;
-use App\Models\Ticket;
 
 class DashboardController extends Controller
 {
-    public function index()
+    /** Écran ouvert par chaque alerte. */
+    private const ROUTES = [
+        'applications' => 'admin.kyc.index',
+        'tickets' => 'admin.tickets.index',
+        'boxes' => 'admin.boxes.index',
+        'searches' => 'admin.searches.index',
+        'pharmacies' => 'admin.pharmacies.index',
+    ];
+
+    public function index(Dashboard $dashboard)
     {
-        $today = now()->startOfDay();
+        $data = $dashboard->fetch();
+        $figures = $data['figures'];
+        $rate = $figures['answer_rate_7d'];
 
         return view('dashboard', [
             'kpis' => [
-                ['Recherches du jour', Search::where('created_at', '>=', $today)->count(), 'manage_search'],
-                ['Taux de réponse', $this->answerRate(), 'percent'],
-                ['Réservations du jour', Reservation::where('created_at', '>=', $today)->count(), 'inventory_2'],
-                ['Officines actives', Pharmacy::where('status', 'active')->count(), 'local_pharmacy'],
-                ['Clients', Client::count(), 'group'],
+                ['Recherches du jour', $figures['searches_today'], 'manage_search'],
+                ['Taux de réponse (7 j)', $rate === null ? '—' : "{$rate} %", 'percent'],
+                ['Réservations du jour', $figures['reservations_today'], 'inventory_2'],
+                ['Officines actives', $figures['active_pharmacies'], 'local_pharmacy'],
+                ['Clients', $figures['clients'], 'group'],
             ],
-            'alerts' => [
-                ['Inscriptions à valider', Pharmacy::whereIn('status', ['pending', 'more'])->count(), 'admin.kyc.index'],
-                ['Tickets non assignés', Ticket::whereNull('assigned_to')->where('status', '!=', 'closed')->count(), 'admin.tickets.index'],
-                ['Box à vider', CollectionBox::where('status', 'active')->get()->filter->needsEmptying()->count(), 'admin.boxes.index'],
-                ['Recherches à recréditer', Search::where('status', 'no_answer')->count(), 'admin.searches.index'],
-            ],
-            'latest' => Search::with('client')->latest()->limit(8)->get(),
+            'alerts' => array_map(fn (array $a) => $a + ['route' => self::ROUTES[$a['key']] ?? 'admin.dashboard'], $data['alerts']),
+            'latest' => $data['latest_searches'],
         ]);
-    }
-
-    private function answerRate(): string
-    {
-        $total = Search::where('created_at', '>=', now()->subDays(7))->count();
-        $answered = Search::where('created_at', '>=', now()->subDays(7))->has('responses')->count();
-
-        return $total ? round($answered / $total * 100).' %' : '—';
     }
 }

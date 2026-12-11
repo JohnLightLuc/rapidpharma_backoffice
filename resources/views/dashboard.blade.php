@@ -10,20 +10,26 @@
 <div class="card">
     <h2 style="margin:0 0 12px;font-size:16px">À traiter</h2>
     <div class="grid-kpi">
-        @foreach ($alerts as [$label, $n, $route])
+        @forelse ($alerts as ['label' => $label, 'count' => $n, 'route' => $route])
             <a href="{{ route($route) }}" class="kpi" style="color:inherit"><span class="l">{{ $label }}</span><span class="v" style="color:{{ $n ? 'var(--rp-amber)' : 'var(--rp-green-900)' }}">{{ $n }}</span></a>
-        @endforeach
+        @empty
+            <span style="color:var(--rp-muted)">Rien à traiter pour votre rôle.</span>
+        @endforelse
     </div>
 </div>
+@if ($latest !== null)
 <div class="card">
     <h2 style="margin:0 0 12px;font-size:16px">Dernières recherches</h2>
     <table class="table">
         <thead><tr><th>Réf.</th><th>Client</th><th>Mode</th><th>Statut</th><th>Date</th></tr></thead>
         <tbody>
-        @foreach ($latest as $s)
-            <tr><td><a href="{{ route('admin.searches.show', $s) }}">{{ $s->ref }}</a></td><td>{{ $s->client->prenoms }} {{ $s->client->nom }}</td><td>{{ ucfirst($s->mode) }}</td><td>@include('partials.status', ['status' => $s->status])</td><td>{{ $s->created_at->format('d/m H:i') }}</td></tr>
-        @endforeach
+        @forelse ($latest as $s)
+            <tr><td>{{ $s['ref'] }}</td><td>{{ $s['client'] }}</td><td>{{ ucfirst($s['mode']) }}</td><td>@include('partials.status', ['status' => $s['status']])</td><td>{{ \Illuminate\Support\Carbon::parse($s['created_at'])->format('d/m H:i') }}</td></tr>
+        @empty
+            <tr><td colspan="5" style="color:var(--rp-muted)">Aucune recherche.</td></tr>
+        @endforelse
         </tbody>
     </table>
 </div>
+@endif
 @endsection

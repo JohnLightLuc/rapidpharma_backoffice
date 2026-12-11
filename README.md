@@ -8,7 +8,7 @@ Application web Laravel destinée à l'équipe RapidPharma (SKATCHI SARL) pour p
 - MySQL 8 / MariaDB 10.6
 - Blade + CSS natif (charte RapidPharma, police Poppins, icônes Material Symbols Rounded)
 - Leaflet pour la cartographie des box
-- Authentification par e-mail + code OTP (6 chiffres, 10 min, 3 essais → blocage 15 min)
+- Données et connexion fournies par l'API RapidPharma (`rapidpharma_backend`)
 
 ## Installation
 
@@ -17,13 +17,26 @@ git clone <repo> rapidpharma-admin && cd rapidpharma-admin
 composer install
 cp .env.example .env
 php artisan key:generate
-# Renseigner DB_*, MAIL_*, SMS_* dans .env
+# Renseigner API_URL et DB_* dans .env
 php artisan migrate --seed
 php artisan storage:link
-php artisan serve
+php artisan serve --port=8001
 ```
 
-Compte de démonstration créé par le seeder : `aicha.koffi@rapidpharma.ci` (Super-administratrice). En environnement `local`, le code OTP est écrit dans `storage/logs/laravel.log`.
+L'API doit tourner sur `API_URL` (par défaut `http://localhost:8000/api/v1`). Les comptes sont ceux de l'API : `super@example.test` et `support@example.test` après son `db:seed` en local. Avec `MAIL_MAILER=log`, le code de connexion est écrit dans le `storage/logs/laravel.log` de l'API.
+
+## Raccordement à l'API
+
+- `app/Api/ApiClient.php` est le seul point d'appel. Le jeton est gardé chiffré dans la session, jamais envoyé au navigateur.
+- Le compte et ses droits sont relus dans l'API à chaque page : un changement de rôle ou une désactivation agit tout de suite.
+- Une connexion dure 12 h au plus (réglage de l'API).
+- Sur l'API, `TRUSTED_PROXIES` doit contenir l'adresse IP du back office. Sans cela, le journal d'audit enregistre l'adresse du serveur à la place de celle de l'administrateur, et tous partagent la même limite d'envoi de codes.
+
+Les modules déjà reliés sont listés dans `config/rapidpharma.php` (`api.modules`). Les autres écrans lisent encore la base locale : un bandeau le signale et ils sont en lecture seule.
+
+| Relié | À relier |
+|---|---|
+| Connexion, invitation, tableau de bord | Tous les autres modules |
 
 ### Essai rapide sans MySQL
 
@@ -33,12 +46,10 @@ Dans `.env`, mettre `DB_CONNECTION=sqlite` et supprimer les autres lignes `DB_*`
 touch database/database.sqlite
 php artisan migrate
 php artisan db:seed --class=DemoSeeder
-php artisan serve
+php artisan serve --port=8001
 ```
 
-`DemoSeeder` ajoute aux comptes et officines de base des données fictives pour chaque écran (clients, recherches, tickets, KYC, paiements…). Il refuse de s'exécuter en production.
-
-Les autres comptes permettent d'essayer chaque rôle : `yves.brou@` (support), `fanta.sylla@` (référentiels), `serge.aka@` (finances), `olivier.kpan@rapidpharma.ci` (lecture).
+`DemoSeeder` remplit les écrans pas encore reliés à l'API avec des données fictives (clients, recherches, tickets, KYC, paiements…). Il refuse de s'exécuter en production.
 
 ## Tests
 
@@ -47,15 +58,16 @@ composer test                              # toute la suite
 php artisan test --filter=AuthTest         # une classe
 ```
 
-Les tests utilisent une base SQLite en mémoire (extension `pdo_sqlite`) et ne touchent jamais à la base de développement. Les noms de test reprennent les identifiants `RG-xx` de [docs/01-regles-metier.md](docs/01-regles-metier.md).
+Les tests utilisent une base SQLite en mémoire (extension `pdo_sqlite`) et ne touchent jamais à la base de développement. L'API est simulée (`tests/TestCase.php`) : un appel non prévu fait échouer le test. Les noms de test reprennent les identifiants `RG-xx` de [docs/01-regles-metier.md](docs/01-regles-metier.md).
 
 ## Arborescence
 
 | Dossier | Contenu |
 |---|---|
+| `app/Api` | Client de l'API, compte connecté, tableau de bord |
 | `app/Http/Controllers/Admin` | Contrôleurs par module |
 | `app/Models` | Modèles Eloquent |
-| `app/Services` | OTP, recrédit, synchronisation officine |
+| `app/Services` | Recrédit, synchronisation officine (base locale, en attendant l'API) |
 | `app/Http/Middleware` | Contrôle d'accès par rôle |
 | `database/migrations` | Schéma complet |
 | `database/seeders` | Rôles, administrateurs, données pilote |

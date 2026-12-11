@@ -5,19 +5,25 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
 
+// Lien envoyé par l'API dans l'e-mail d'invitation
+Route::middleware('guest:admin')->name('admin.')->group(function () {
+    Route::get('invitation/{token}', [Admin\AuthController::class, 'showInvite'])->name('invite.show');
+    Route::post('invitation/{token}', [Admin\AuthController::class, 'acceptInvite'])->middleware('throttle:10,1,invite')->name('invite.accept');
+});
+
 Route::prefix('admin')->name('admin.')->group(function () {
     // Connexion par e-mail + code OTP
     Route::middleware('guest:admin')->group(function () {
         Route::get('login', [Admin\AuthController::class, 'showLogin'])->name('login');
-        Route::post('login', [Admin\AuthController::class, 'sendCode'])->middleware('throttle:5,1')->name('login.send');
+        Route::post('login', [Admin\AuthController::class, 'sendCode'])->middleware('throttle:5,1,login-send')->name('login.send');
         Route::get('login/code', [Admin\AuthController::class, 'showCode'])->name('login.code');
-        Route::post('login/code', [Admin\AuthController::class, 'verifyCode'])->middleware('throttle:10,1')->name('login.verify');
-        Route::post('login/resend', [Admin\AuthController::class, 'resend'])->middleware('throttle:3,1')->name('login.resend');
-        Route::get('invitation/{token}', [Admin\AuthController::class, 'acceptInvite'])->name('invite.accept');
+        Route::post('login/code', [Admin\AuthController::class, 'verifyCode'])->middleware('throttle:10,1,login-verify')->name('login.verify');
+        Route::post('login/resend', [Admin\AuthController::class, 'resend'])->middleware('throttle:3,1,login-resend')->name('login.resend');
     });
 
+    Route::post('logout', [Admin\AuthController::class, 'logout'])->name('logout');
+
     Route::middleware('auth:admin')->group(function () {
-        Route::post('logout', [Admin\AuthController::class, 'logout'])->name('logout');
         Route::get('/', [Admin\DashboardController::class, 'index'])->middleware('access:dash')->name('dashboard');
 
         // Officines

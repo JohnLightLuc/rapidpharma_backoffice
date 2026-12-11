@@ -9,7 +9,7 @@ Chaque règle porte un identifiant `RG-xx` pour être référencée dans le code
 | RG-01 | Connexion par e-mail professionnel puis code OTP à 6 chiffres envoyé par e-mail. Pas de mot de passe. |
 | RG-02 | Le code est valable **10 minutes**, à usage unique. Un nouveau code invalide le précédent. |
 | RG-03 | **3 erreurs** de saisie bloquent la connexion **15 minutes**. |
-| RG-04 | Le renvoi du code n'est possible qu'après **30 secondes**. |
+| RG-04 | Le renvoi du code n'est possible qu'après **42 secondes**. |
 | RG-05 | La réponse à la saisie de l'e-mail est identique que le compte existe ou non. |
 | RG-06 | Un compte désactivé ou invité non activé ne peut pas se connecter. |
 | RG-07 | Un administrateur est créé uniquement par **invitation** d'un super-administrateur, valable 48 h. |

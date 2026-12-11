@@ -2,15 +2,16 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiAdmin;
+use App\Api\ApiClient;
+use App\Api\ApiException;
 use App\Http\Controllers\Controller;
-use App\Models\Admin;
-use App\Services\AuditService;
-use App\Services\OtpService;
 use Illuminate\Http\Request;
 
+/** Connexion par code. Les règles (durée, essais, blocage) sont appliquées par l'API. */
 class AuthController extends Controller
 {
-    public function __construct(private OtpService $otp) {}
+    public function __construct(private ApiClient $api) {}
 
     public function showLogin()
     {
@@ -19,76 +20,96 @@ class AuthController extends Controller
 
     public function sendCode(Request $request)
     {
-        $data = $request->validate(['email' => ['required', 'email']]);
-        $admin = Admin::where('email', mb_strtolower($data['email']))->first();
-
-        // Réponse identique que le compte existe ou non (pas d'énumération).
-        if ($admin && $admin->isActive()) {
-            $this->otp->send($admin);
-        }
-        $request->session()->put('otp_email', $data['email']);
+        $this->requestCode($request, $request->validate(['email' => ['required', 'email']])['email']);
 
         return redirect()->route('admin.login.code');
     }
 
     public function showCode(Request $request)
     {
-        abort_unless($request->session()->has('otp_email'), 302, '', ['Location' => route('admin.login')]);
+        if (! $request->session()->has('otp')) {
+            return redirect()->route('admin.login');
+        }
+        $otp = $request->session()->get('otp');
 
-        return view('auth.code', ['email' => $request->session()->get('otp_email'), 'resend' => config('rapidpharma.otp.resend')]);
+        return view('auth.code', [
+            'email' => $otp['email'],
+            'minutes' => intdiv($otp['expires_in'], 60),
+            'resend' => max(0, $otp['resend_at'] - now()->timestamp),
+        ]);
     }
 
     public function verifyCode(Request $request)
     {
-        $request->validate(['code' => ['required', 'digits:'.config('rapidpharma.otp.length')]]);
-        $admin = Admin::where('email', $request->session()->get('otp_email'))->first();
-        $result = $admin ? $this->otp->verify($admin, $request->code) : 'invalid';
-
-        if ($result !== 'ok') {
-            $msg = [
-                'invalid' => 'Code incorrect.',
-                'expired' => 'Code expiré. Demandez un nouveau code.',
-                'locked' => 'Trop de tentatives. Réessayez dans '.config('rapidpharma.otp.lock').' minutes.',
-            ][$result];
-
-            return back()->withErrors(['code' => $msg]);
+        $code = $request->validate(['code' => ['required', 'digits:6']])['code'];
+        if (! $request->session()->has('otp')) {
+            return redirect()->route('admin.login');
         }
 
-        auth('admin')->login($admin, $request->boolean('remember'));
-        $request->session()->regenerate();
-        $request->session()->forget('otp_email');
-        $admin->update(['last_login_at' => now()]);
-        AuditService::log('Connexion', $admin->email);
+        try {
+            $data = $this->api->post('auth/verify', ['email' => $request->session()->get('otp.email'), 'code' => $code])['data'];
+        } catch (ApiException $e) {
+            $left = $e->body['attempts_left'] ?? null;
+
+            return back()->withErrors(['code' => $e->getMessage().($left ? " Essais restants : {$left}." : '')]);
+        }
+
+        auth('admin')->login(new ApiAdmin($data['admin']));
+        $this->api->remember($data['token']);
+        $request->session()->forget('otp');
 
         return redirect()->intended(route('admin.dashboard'));
     }
 
     public function resend(Request $request)
     {
-        if ($admin = Admin::where('email', $request->session()->get('otp_email'))->where('status', 'active')->first()) {
-            $this->otp->send($admin);
+        if (! $request->session()->has('otp')) {
+            return redirect()->route('admin.login');
         }
+        $this->requestCode($request, $request->session()->get('otp.email'));
 
         return back()->with('status', 'Un nouveau code a été envoyé.');
     }
 
-    public function acceptInvite(string $token)
+    /** Simple page de confirmation : les messageries qui ouvrent les liens ne doivent pas consommer l'invitation. */
+    public function showInvite(string $token)
     {
-        $admin = Admin::where('invite_token', $token)->where('invite_expires_at', '>', now())->firstOrFail();
-        $admin->update(['status' => 'active', 'invite_token' => null, 'invite_expires_at' => null]);
-        session(['otp_email' => $admin->email]);
-        $this->otp->send($admin);
+        return view('auth.invitation', ['token' => $token]);
+    }
 
-        return redirect()->route('admin.login.code');
+    public function acceptInvite(Request $request, string $token)
+    {
+        $email = $this->api->post('auth/invitation', ['token' => $token])['data']['email'];
+
+        try {
+            $this->requestCode($request, $email);
+        } catch (ApiException) {
+            return redirect()->route('admin.login')->with('status', 'Votre compte est activé. Demandez un code pour vous connecter.');
+        }
+
+        return redirect()->route('admin.login.code')->with('status', 'Votre compte est activé.');
     }
 
     public function logout(Request $request)
     {
-        AuditService::log('Déconnexion');
-        auth('admin')->logout();
+        // La sortie reste possible même si l'API ne répond pas.
+        if ($this->api->hasToken()) {
+            rescue(fn () => $this->api->post('auth/logout'));
+        }
+        auth('admin')->forgetUser();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
         return redirect()->route('admin.login');
+    }
+
+    private function requestCode(Request $request, string $email): void
+    {
+        $data = $this->api->post('auth/code', ['email' => $email])['data'];
+        $request->session()->put('otp', [
+            'email' => $email,
+            'expires_in' => $data['expires_in'],
+            'resend_at' => now()->timestamp + $data['resend_in'],
+        ]);
     }
 }

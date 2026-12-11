@@ -3,31 +3,30 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
-use App\Models\AdminOtp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
-    /** Demande un code par le formulaire et le relit dans le journal applicatif. */
-    private function requestCode(Admin $admin): string
-    {
-        $code = null;
-        Log::shouldReceive('info')->andReturnUsing(function (string $message) use (&$code) {
-            $code = substr($message, -6);
-        });
-        $this->post(route('admin.login.send'), ['email' => $admin->email])->assertRedirect(route('admin.login.code'));
-        $this->assertMatchesRegularExpression('/^\d{6}$/', (string) $code);
+    private const EMAIL = 'aicha.koffi@rapidpharma.ci';
 
-        return $code;
+    private function requestCode(): void
+    {
+        $this->api['POST auth/code'] = [200, ['data' => ['expires_in' => 600, 'resend_in' => 42]]];
+        $this->post(route('admin.login.send'), ['email' => self::EMAIL])->assertRedirect(route('admin.login.code'));
     }
 
-    private function wrong(string $code): string
+    private function logIn(string $role = 'super'): void
     {
-        return $code === '000000' ? '111111' : '000000';
+        $this->requestCode();
+        $this->api['POST auth/verify'] = [200, ['data' => ['token' => 'jeton-api', 'admin' => $this->account($role)]]];
+        $this->api['GET me'] = [200, ['data' => $this->account($role)]];
+        $this->post(route('admin.login.verify'), ['code' => '123456'])->assertRedirect(route('admin.dashboard'));
+        auth('admin')->forgetUser();
     }
 
     public function test_guest_is_redirected_to_login(): void
@@ -36,74 +35,94 @@ class AuthTest extends TestCase
         $this->get('/admin')->assertRedirect(route('admin.login'));
         $this->get(route('admin.login'))->assertOk();
         $this->get(route('admin.login.code'))->assertRedirect(route('admin.login'));
+        Http::assertNothingSent();
     }
 
-    public function test_rg01_rg08_login_with_code_then_logout_are_audited(): void
+    public function test_rg01_login_with_code_then_logout(): void
     {
-        $admin = Admin::factory()->create();
-        $code = $this->requestCode($admin);
-        $this->get(route('admin.login.code'))->assertOk()->assertSee($admin->email);
+        $this->requestCode();
+        $this->get(route('admin.login.code'))->assertOk()->assertSee(self::EMAIL)->assertSee('Valable 10 minutes')->assertSee('Renvoyer dans 42 s');
+        $this->logIn();
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'auth/verify') && $r->data() === ['email' => self::EMAIL, 'code' => '123456']);
 
-        $this->post(route('admin.login.verify'), ['code' => $code])->assertRedirect(route('admin.dashboard'));
-        $this->assertAuthenticatedAs($admin, 'admin');
-        $this->assertNotNull($admin->fresh()->last_login_at);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'Connexion', 'admin_id' => $admin->id]);
+        // Le jeton n'est jamais gardé en clair ni envoyé au navigateur.
+        $this->assertNotSame('jeton-api', session('api_token'));
+        $this->get('/admin')->assertOk()->assertSee('Aïcha Koffi')->assertSee('Super-administrateur')->assertDontSee('jeton-api');
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'admin/me') && $r->hasHeader('Authorization', 'Bearer jeton-api') && $r->hasHeader('X-Forwarded-For', '127.0.0.1'));
 
+        $this->api['POST auth/logout'] = [204, []];
         $this->post(route('admin.logout'))->assertRedirect(route('admin.login'));
-        $this->assertGuest('admin');
-        $this->assertDatabaseHas('audit_logs', ['action' => 'Déconnexion', 'admin_id' => $admin->id]);
+        $this->assertNull(session('api_token'));
+        $this->get('/admin')->assertRedirect(route('admin.login'));
     }
 
-    public function test_rg02_code_expires_after_10_minutes(): void
+    public function test_logout_works_when_api_is_down(): void
     {
-        $code = $this->requestCode(Admin::factory()->create());
-        $this->travel(11)->minutes();
-        $this->post(route('admin.login.verify'), ['code' => $code])->assertSessionHasErrors('code');
-        $this->assertGuest('admin');
+        $this->logIn();
+        $this->api['GET me'] = $this->api['POST auth/logout'] = null;
+        $this->post(route('admin.logout'))->assertRedirect(route('admin.login'));
+        $this->assertNull(session('api_token'));
     }
 
-    public function test_rg02_new_code_invalidates_previous_one(): void
+    public function test_rg03_api_errors_are_shown(): void
     {
-        $admin = Admin::factory()->create();
-        $this->requestCode($admin);
-        $this->post(route('admin.login.resend'));
-        $this->assertSame(1, AdminOtp::where('admin_id', $admin->id)->whereNull('consumed_at')->count());
+        $this->requestCode();
+        $verify = fn () => $this->post(route('admin.login.verify'), ['code' => '000000']);
+
+        $this->api['POST auth/verify'] = [422, ['error' => 'otp_invalid', 'message' => 'Code incorrect.', 'attempts_left' => 2]];
+        $verify()->assertSessionHasErrors(['code' => 'Code incorrect. Essais restants : 2.']);
+        $this->api['POST auth/verify'] = [429, ['error' => 'otp_locked', 'message' => 'Trop de codes incorrects. Réessayez dans 15 min.', 'retry_after' => 900]];
+        $verify()->assertSessionHasErrors(['code' => 'Trop de codes incorrects. Réessayez dans 15 min.']);
+        $this->assertNull(session('api_token'));
+
+        $this->api['POST auth/code'] = [429, ['error' => 'otp_too_many_requests', 'message' => 'Patientez.']];
+        $this->post(route('admin.login.resend'))->assertSessionHasErrors(['api' => 'Patientez.']);
+        $this->api['POST auth/code'] = null;
+        $this->from(route('admin.login'))->followingRedirects()->post(route('admin.login.send'), ['email' => self::EMAIL])
+            ->assertOk()->assertSee('momentanément indisponible');
     }
 
-    public function test_rg03_three_errors_lock_the_code(): void
+    public function test_rg07_invitation_is_accepted_only_after_confirmation(): void
     {
-        $code = $this->requestCode(Admin::factory()->create());
-        for ($i = 0; $i < 3; $i++) {
-            $this->post(route('admin.login.verify'), ['code' => $this->wrong($code)])->assertSessionHasErrors('code');
-        }
-        $this->post(route('admin.login.verify'), ['code' => $code])->assertSessionHasErrors('code');
-        $this->assertGuest('admin');
+        // Ouvrir le lien n'appelle pas l'API : une messagerie qui le visite ne consomme pas l'invitation.
+        $this->get('/invitation/abc')->assertOk()->assertSee('Activer mon compte');
+        Http::assertNothingSent();
+
+        $this->api['POST auth/invitation'] = [422, ['error' => 'invitation_invalid', 'message' => "Cette invitation n'est plus valable."]];
+        $this->from('/invitation/abc')->post('/invitation/abc')->assertRedirect('/invitation/abc')->assertSessionHasErrors('api');
+
+        $this->api['POST auth/invitation'] = [200, ['data' => ['email' => self::EMAIL]]];
+        $this->api['POST auth/code'] = [503, ['error' => 'code_not_sent', 'message' => 'Non envoyé.']];
+        $this->post('/invitation/abc')->assertRedirect(route('admin.login'));
+
+        $this->api['POST auth/code'] = [200, ['data' => ['expires_in' => 600, 'resend_in' => 42]]];
+        $this->post('/invitation/abc')->assertRedirect(route('admin.login.code'));
+        $this->get(route('admin.login.code'))->assertSee(self::EMAIL)->assertSee('Votre compte est activé.');
     }
 
-    public function test_rg05_rg06_unknown_or_inactive_accounts_get_same_answer_and_no_code(): void
+    public function test_rg15_account_is_read_again_on_each_page(): void
     {
-        Admin::factory()->create(['email' => 'off@rapidpharma.ci', 'status' => 'disabled']);
-        Admin::factory()->create(['email' => 'invite@rapidpharma.ci', 'status' => 'invited']);
+        $this->logIn();
+        $this->get(route('admin.treasury.index'))->assertOk();
 
-        foreach (['off@rapidpharma.ci', 'invite@rapidpharma.ci', 'inconnu@rapidpharma.ci'] as $email) {
-            $this->post(route('admin.login.send'), ['email' => $email])->assertRedirect(route('admin.login.code'));
-        }
-        $this->assertDatabaseCount('admin_otps', 0);
+        $this->api['GET me'] = [200, ['data' => $this->account('support')]];
+        auth('admin')->forgetUser();
+        $this->get(route('admin.treasury.index'))->assertForbidden();
+
+        $this->api['GET me'] = [403, ['error' => 'account_disabled', 'message' => 'Désactivé.']];
+        auth('admin')->forgetUser();
+        $this->get('/admin')->assertRedirect(route('admin.login'));
     }
 
-    public function test_rg07_invitation_activates_account_within_48_hours(): void
+    public function test_expired_token_or_api_down(): void
     {
-        $this->actingAs(Admin::factory()->create(), 'admin')
-            ->post(route('admin.admins.invite'), ['name' => 'Awa', 'email' => 'awa@rapidpharma.ci', 'role' => 'support'])->assertSessionHasNoErrors();
-        auth('admin')->logout();
-        $invited = Admin::where('email', 'awa@rapidpharma.ci')->firstOrFail();
-        $url = route('admin.invite.accept', $invited->invite_token);
+        $this->logIn();
+        $this->api['GET me'] = null;
+        $this->get('/admin')->assertStatus(503)->assertSee('momentanément indisponible');
 
-        $this->travel(49)->hours();
-        $this->get($url)->assertNotFound();
-        $this->travelBack();
-        $this->get($url)->assertRedirect(route('admin.login.code'));
-        $this->assertSame('active', $invited->fresh()->status);
+        $this->api['GET me'] = [401, ['message' => 'Unauthenticated.']];
+        auth('admin')->forgetUser();
+        $this->get('/admin')->assertRedirect(route('admin.login'));
     }
 
     public function test_disabled_admin_loses_access_on_next_request(): void

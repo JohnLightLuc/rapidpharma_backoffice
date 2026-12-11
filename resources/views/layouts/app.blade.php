@@ -14,6 +14,7 @@
 </head>
 <body>
 @php($me = auth('admin')->user())
+@php($badges = app(\App\Api\Dashboard::class)->badges())
 <div class="layout">
     <aside class="sidebar">
         <div class="brand"><img src="{{ asset('assets/img/symbole.png') }}" alt=""><span class="brand-text">RapidPharma</span></div>
@@ -24,8 +25,7 @@
                 @foreach ($items as [$key, $label, $icon, $route])
                     <a href="{{ route($route) }}" title="{{ $label }}" class="nav-item {{ request()->routeIs(\Illuminate\Support\Str::beforeLast($route, '.').'*') ? 'active' : '' }}">
                         <span class="ms">{{ $icon }}</span><span class="nav-label">{{ $label }}</span>
-                        @if ($key === 'tickets' && ($n = \App\Models\Ticket::where('status', 'new')->count()))<span class="nav-badge nav-label">{{ $n }}</span>@endif
-                        @if ($key === 'kyc' && ($n = \App\Models\Pharmacy::whereIn('status', ['pending', 'more'])->count()))<span class="nav-badge nav-label">{{ $n }}</span>@endif
+                        @if ($n = $badges[['kyc' => 'applications', 'tickets' => 'tickets'][$key] ?? ''] ?? 0)<span class="nav-badge nav-label">{{ $n }}</span>@endif
                     </a>
                 @endforeach
             @endif
@@ -38,13 +38,14 @@
                 <div class="crumb">@yield('section')</div>
                 <h1>@yield('title')</h1>
             </div>
-            <a href="{{ route('admin.admins.show', $me) }}" style="display:flex;align-items:center;gap:8px;color:var(--rp-ink)">
+            <div style="display:flex;align-items:center;gap:8px;color:var(--rp-ink)">
                 <span class="ms" style="font-size:28px;color:var(--rp-green-700)">account_circle</span>
-                <span><b style="display:block;font-size:13px">{{ $me->name }}</b><small style="color:var(--rp-muted)">{{ config('roles.'.$me->role.'.label') }}</small></span>
-            </a>
+                <span><b style="display:block;font-size:13px">{{ $me->name }}</b><small style="color:var(--rp-muted)">{{ $me->role_label ?? config('roles.'.$me->role.'.label') }}</small></span>
+            </div>
             <form method="POST" action="{{ route('admin.logout') }}">@csrf<button class="btn btn-outline" title="Déconnexion"><span class="ms">logout</span></button></form>
         </header>
         <main class="main">
+            @if ($notConnected ?? false)<div class="flash err">Cet écran n'est pas encore relié à l'API : il montre des données de démonstration, en lecture seule.</div>@endif
             @if (session('status'))<div class="flash">{{ session('status') }}</div>@endif
             @if ($errors->any())<div class="flash err">{{ $errors->first() }}</div>@endif
             @yield('content')

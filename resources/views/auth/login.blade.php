@@ -10,8 +10,8 @@
     <div class="field">
         <label for="email">E-mail</label>
         <input class="input" type="email" id="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" placeholder="prenom.nom@rapidpharma.ci">
-        @error('email')<span class="error">{{ $message }}</span>@enderror
     </div>
+    @include('auth.messages')
     <button class="btn btn-primary" style="height:48px;justify-content:center">Recevoir le code<span class="ms">arrow_forward</span></button>
     <small style="color:var(--rp-muted)">Pas encore de compte ? Un super-administrateur doit vous inviter.</small>
 </form>
