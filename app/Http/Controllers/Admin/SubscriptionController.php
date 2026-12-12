@@ -2,17 +2,19 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Subscription;
+use Illuminate\Http\Request;
 
+/** Abonnements des patients, en lecture seule : le patient souscrit depuis l'application. */
 class SubscriptionController extends Controller
 {
-    public function index()
+    public function __construct(private ApiClient $api) {}
+
+    public function index(Request $request)
     {
-        return view('subscriptions.index', [
-            'subs' => Subscription::with('client')->latest()->paginate(30),
-            'byPlan' => Subscription::where('status', 'active')->selectRaw('plan, count(*) c, sum(price) total')->groupBy('plan')->get(),
-            'plans' => config('rapidpharma.plans'),
-        ]);
+        $filters = array_filter($request->only('status', 'plan', 'page'));
+
+        return view('subscriptions.index', $this->api->get('subscriptions', $filters) + ['status' => $filters['status'] ?? null]);
     }
 }

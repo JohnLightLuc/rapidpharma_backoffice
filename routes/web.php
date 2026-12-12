@@ -16,6 +16,7 @@ Route::pattern('organisme', '[0-9]+');
 Route::pattern('box', 'BX-[A-Za-z0-9]+');
 Route::pattern('article', '[0-9]+');
 Route::pattern('admin', '[0-9]+');
+Route::pattern('payment', '[A-Za-z0-9-]+');
 
 // Lien envoyé par l'API dans l'e-mail d'invitation
 Route::middleware('guest:admin')->name('admin.')->group(function () {
@@ -95,6 +96,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Finances
         Route::get('tresorerie', [Admin\TreasuryController::class, 'index'])->middleware('access:treso')->name('treasury.index');
         Route::get('paiements', [Admin\PaymentController::class, 'index'])->middleware('access:pays')->name('payments.index');
+        Route::get('paiements/{payment}', [Admin\PaymentController::class, 'show'])->middleware('access:pays')->name('payments.show');
         Route::middleware('access:tarifs')->group(function () {
             Route::get('tarification', [Admin\PricingController::class, 'edit'])->name('pricing.edit');
             Route::put('tarification', [Admin\PricingController::class, 'update'])->middleware('access:tarifs,w')->name('pricing.update');

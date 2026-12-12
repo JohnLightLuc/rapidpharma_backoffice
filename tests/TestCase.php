@@ -34,6 +34,10 @@ abstract class TestCase extends BaseTestCase
             'GET admins' => [200, ['data' => [$this->account()]]],
             'GET roles' => [200, ['data' => collect(config('roles'))->map(fn ($r, $k) => ['role' => $k, 'label' => $r['label'], 'description' => $r['description']])->values()->all()]],
             'GET journal' => [200, $list],
+            'GET subscriptions' => [200, $list + ['summary' => ['active' => ['mensuel' => ['label' => 'Mensuel', 'price' => 500, 'subscribers' => 0]], 'month' => ['subscriptions' => 0, 'amount' => 0]]]],
+            'GET payments' => [200, $list + ['total_success' => 0]],
+            'GET treasury' => [200, ['data' => $this->treasury()]],
+            'GET health' => [200, ['data' => $this->health()]],
         ];
         // Planning vide de n'importe quel mois
         $this->api['GET garde/'.now()->addMonth()->format('Y-m')] = [200, ['data' => ['month' => now()->addMonth()->format('Y-m'), 'status' => null, 'published_at' => null, 'weeks' => []]]];
@@ -67,6 +71,32 @@ abstract class TestCase extends BaseTestCase
                 'trimestriel' => ['label' => 'Trimestriel', 'price' => 1250, 'months' => 3],
                 'annuel' => ['label' => 'Annuel', 'price' => 4000, 'months' => 12],
             ],
+        ];
+    }
+
+    protected function treasury(array $data = []): array
+    {
+        return $data + [
+            'month' => now()->format('Y-m'),
+            'cash_in' => ['recharges' => 0, 'direct' => 0],
+            'revenue' => ['searches' => 0, 'subscriptions' => 0, 'reservation_fees' => 0, 'goodwill' => 0, 'total' => 0],
+            'details' => ['searches_paid' => 0, 'searches_recredited' => 0, 'fees_recredited' => 0, 'fees_pending' => 0],
+            'pharmacies_due' => ['total' => 0, 'by_pharmacy' => []],
+            'wallets_balance' => 0,
+        ];
+    }
+
+    protected function health(array $data = []): array
+    {
+        $zero = fn (array $keys) => ['masked' => false, 'patients' => 0, 'figures' => array_fill_keys($keys, 0)];
+
+        return $data + [
+            'min_patients' => 5,
+            'subscribers' => 0,
+            'reminders' => $zero(['active']),
+            'intakes' => ['masked' => false, 'patients' => 0, 'figures' => ['taken' => 0, 'skipped' => 0, 'missed' => 0, 'total' => 0, 'adherence' => null]],
+            'appointments' => ['month' => now()->format('Y-m')] + $zero(['total', 'upcoming', 'past', 'cancelled']),
+            'cabinet' => $zero(['items', 'expired', 'within_30_days', 'within_90_days', 'valid', 'no_date', 'alerted_this_month']),
         ];
     }
 

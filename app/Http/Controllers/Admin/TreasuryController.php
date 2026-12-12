@@ -2,26 +2,26 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Payment;
-use App\Models\Reservation;
-use App\Models\WalletTransaction;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
+/** Trésorerie du mois : encaissements, revenus de RapidPharma et part due aux pharmacies. */
 class TreasuryController extends Controller
 {
-    public function index()
+    public function __construct(private ApiClient $api) {}
+
+    public function index(Request $request)
     {
-        $from = now()->startOfMonth();
-        $fees = Reservation::where('paid_at', '>=', $from);
+        $month = preg_match('/\A\d{4}-(0[1-9]|1[0-2])\z/', (string) $request->get('month')) ? $request->get('month') : now()->format('Y-m');
+        $start = Carbon::createFromFormat('!Y-m', $month);
 
         return view('treasury.index', [
-            'searches' => -WalletTransaction::where('type', 'search')->where('created_at', '>=', $from)->sum('amount'),
-            'subscriptions' => Payment::where('purpose', 'subscription')->where('status', 'success')->where('created_at', '>=', $from)->sum('amount'),
-            'feesTotal' => (clone $fees)->sum('fee'),
-            'feesPharmacy' => (clone $fees)->sum('fee_pharmacy'),
-            'feesPlatform' => (clone $fees)->sum('fee_platform'),
-            'recredits' => WalletTransaction::where('type', 'recredit')->where('created_at', '>=', $from)->sum('amount'),
-            'byPharmacy' => Reservation::where('paid_at', '>=', $from)->selectRaw('pharmacy_id, count(*) n, sum(fee_pharmacy) due')->groupBy('pharmacy_id')->with('pharmacy')->get(),
+            't' => $this->api->get('treasury', ['month' => $month])['data'],
+            'label' => $start->locale('fr')->translatedFormat('F Y'),
+            'previous' => $start->copy()->subMonth()->format('Y-m'),
+            'next' => $start->copy()->addMonth()->format('Y-m'),
         ]);
     }
 }
