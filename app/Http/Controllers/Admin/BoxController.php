@@ -2,85 +2,93 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
+use App\Api\ApiException;
 use App\Http\Controllers\Controller;
-use App\Models\BoxCollection;
-use App\Models\CollectionBox;
-use App\Models\Pharmacy;
-use App\Services\AuditService;
 use Illuminate\Http\Request;
 
+/** Box de collecte des médicaments, une par pharmacie. Son adresse est celle de la pharmacie. */
 class BoxController extends Controller
 {
-    public function index(Request $request)
+    public function __construct(private ApiClient $api) {}
+
+    public function index()
     {
-        $boxes = CollectionBox::with('pharmacy')->get();
+        $result = $this->api->get('boxes');
 
         return view('boxes.index', [
-            'boxes' => $boxes,
-            'markers' => $boxes->map(fn ($b) => [
-                'code' => $b->code, 'name' => $b->pharmacy->name, 'lat' => (float) $b->pharmacy->lat, 'lng' => (float) $b->pharmacy->lng,
-                'fill' => $b->fillPercent(), 'status' => $b->status, 'url' => route('admin.boxes.show', $b),
+            'boxes' => $result['data'],
+            'counts' => $result['counts'],
+            'markers' => collect($result['data'])->filter(fn ($b) => $b['pharmacy']['lat'] !== null)->map(fn ($b) => [
+                'code' => $b['code'], 'name' => $b['pharmacy']['name'], 'lat' => $b['pharmacy']['lat'], 'lng' => $b['pharmacy']['lng'],
+                'fill' => $b['fill_percent'], 'to_empty' => $b['to_empty'], 'status' => $b['status'], 'url' => route('admin.boxes.show', $b['code']),
             ])->values(),
-            'kpis' => [
-                'total' => $boxes->count(),
-                'active' => $boxes->where('status', 'active')->count(),
-                'to_empty' => $boxes->filter->needsEmptying()->count(),
-            ],
         ]);
     }
 
     public function create()
     {
-        // Une seule box par pharmacie : seules les officines actives sans box sont proposées.
-        return view('boxes.create', ['pharmacies' => Pharmacy::where('status', 'active')->doesntHave('box')->orderBy('name')->get()]);
+        // Une seule box par pharmacie : seules les pharmacies actives sans box sont proposées.
+        $pharmacies = collect($this->api->all('pharmacies', ['status' => 'active']))->whereNull('box')->sortBy('name')->values();
+
+        return view('boxes.create', ['pharmacies' => $pharmacies]);
     }
 
     public function store(Request $request)
     {
-        $data = $request->validate([
-            'pharmacy_id' => ['required', 'exists:pharmacies,id', 'unique:collection_boxes,pharmacy_id'],
-            'photo' => ['nullable', 'image', 'max:4096'],
-            'description' => ['required', 'string', 'min:10', 'max:500'],
-        ]);
-        $pharmacy = Pharmacy::findOrFail($data['pharmacy_id']);
-        $code = 'BX-'.substr($pharmacy->code, -4);
+        $request->validate(['photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+        $box = $this->api->post('boxes', array_filter($request->only('pharmacy', 'description', 'capacity')))['data'];
 
-        $box = CollectionBox::create([
-            'code' => $code,
-            'pharmacy_id' => $pharmacy->id,
-            'qr_payload' => 'RAPIDPHARMA-BOX-'.$code,
-            'capacity' => config('rapidpharma.box.capacity'),
-            'photo_path' => $request->file('photo')?->store('boxes', 'public'),
-            'description' => $data['description'],
-            'installed_at' => now(),
-        ]);
-        AuditService::log('Box créée', $code.' · '.$pharmacy->name);
+        // La box existe déjà : un refus de la photo ne doit pas faire recommencer la création.
+        $message = "Box {$box['code']} créée.";
+        if ($request->hasFile('photo')) {
+            try {
+                $this->api->upload("boxes/{$box['code']}/photo", 'photo', $request->file('photo'));
+            } catch (ApiException $e) {
+                if ($e->endsSession()) {
+                    throw $e;
+                }
+                $message .= " La photo n'a pas été enregistrée : {$e->getMessage()}";
+            }
+        }
 
-        return redirect()->route('admin.boxes.show', $box)->with('status', 'Box '.$code.' créée.');
+        return redirect()->route('admin.boxes.show', $box['code'])->with('status', $message);
     }
 
-    public function show(CollectionBox $box)
+    public function show(Request $request, string $box)
     {
         return view('boxes.show', [
-            'box' => $box->load('pharmacy'),
-            'deposits' => $box->deposits()->with('client', 'items')->latest('scanned_at')->paginate(15),
-            'collections' => $box->collections()->latest('collected_at')->limit(10)->get(),
+            'box' => $this->api->get("boxes/{$box}")['data'],
+            'deposits' => $this->api->get("boxes/{$box}/deposits", $request->only('page')),
+            'collections' => $this->api->get("boxes/{$box}/collections")['data'],
         ]);
     }
 
-    public function toggle(CollectionBox $box)
+    public function update(Request $request, string $box)
     {
-        $box->update(['status' => $box->status === 'active' ? 'inactive' : 'active']);
-        AuditService::log('Box '.$box->status, $box->code);
+        $this->api->patch("boxes/{$box}", ['description' => $request->input('description'), 'capacity' => (int) $request->input('capacity')]);
 
-        return back();
+        return back()->with('status', 'Box modifiée.');
     }
 
-    public function collect(CollectionBox $box)
+    public function toggle(Request $request, string $box)
     {
-        BoxCollection::create(['collection_box_id' => $box->id, 'items' => $box->fill, 'collected_by_type' => 'admin', 'collected_by_id' => auth('admin')->id(), 'collected_at' => now()]);
-        $box->update(['fill' => 0, 'last_collected_at' => now()]);
-        AuditService::log('Box collectée', $box->code);
+        $b = $this->api->patch("boxes/{$box}", $request->only('status'))['data'];
+
+        return back()->with('status', $b['status'] === 'active' ? 'Box activée.' : 'Box désactivée : les patients ne peuvent plus y déposer.');
+    }
+
+    public function photo(Request $request, string $box)
+    {
+        $request->validate(['photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+        $this->api->upload("boxes/{$box}/photo", 'photo', $request->file('photo'));
+
+        return back()->with('status', 'Photo enregistrée.');
+    }
+
+    public function collect(string $box)
+    {
+        $this->api->post("boxes/{$box}/collect");
 
         return back()->with('status', 'Collecte enregistrée : niveau remis à 0 %.');
     }

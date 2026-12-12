@@ -6,7 +6,7 @@ return [
         'url' => env('API_URL', 'http://localhost:8000/api/v1'),
         'timeout' => (int) env('API_TIMEOUT', 10),
         // Modules déjà reliés à l'API. Les autres lisent encore la base locale, en lecture seule.
-        'modules' => ['dash', 'kyc', 'pharmas', 'clients', 'searches', 'tickets'],
+        'modules' => ['dash', 'kyc', 'pharmas', 'clients', 'searches', 'tickets', 'garde', 'orgs', 'boxes', 'content'],
     ],
     'search_price' => (int) env('RP_SEARCH_PRICE', 100),
     'reservation' => [

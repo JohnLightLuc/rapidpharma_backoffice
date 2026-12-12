@@ -16,6 +16,19 @@ class ApiClient
         return $this->send('GET', $path, ['query' => $query]);
     }
 
+    /** Toutes les pages d'une liste paginée, jusqu'à $maxPages pages. */
+    public function all(string $path, array $query = [], int $maxPages = 40): array
+    {
+        $all = [];
+        $page = 1;
+        do {
+            $result = $this->get($path, ['page' => $page] + $query);
+            array_push($all, ...$result['data']);
+        } while ($page++ < min($result['meta']['last_page'] ?? 1, $maxPages));
+
+        return $all;
+    }
+
     public function post(string $path, array $body = []): array
     {
         return $this->send('POST', $path, ['json' => $body]);

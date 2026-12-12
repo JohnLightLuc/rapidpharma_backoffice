@@ -4,8 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Admin;
 use App\Models\Client;
-use App\Models\CollectionBox;
-use App\Models\Pharmacy;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -53,11 +51,10 @@ class PagesTest extends TestCase
         foreach (collect(config('navigation'))->flatMap(fn ($s) => $s['items']) as [, , , $route]) {
             $this->get(route($route))->assertOk();
         }
-        $this->get(route('admin.boxes.create'))->assertOk()->assertSee('Pharmacie Sans Box');
         $this->get(route('admin.admins.journal'))->assertOk();
 
         foreach ([
-            'admin.admins.show' => Admin::all(), 'admin.boxes.show' => CollectionBox::all(),
+            'admin.admins.show' => Admin::all(),
         ] as $route => $models) {
             $this->assertNotEmpty($models, $route);
             foreach ($models as $model) {
@@ -75,11 +72,11 @@ class PagesTest extends TestCase
 
     public function test_read_only_role_cannot_modify(): void
     {
-        $box = CollectionBox::create(['code' => 'BX-1', 'pharmacy_id' => Pharmacy::factory()->create()->id, 'qr_payload' => 'x', 'capacity' => 40, 'fill' => 10, 'status' => 'active', 'description' => 'Test', 'installed_at' => now()]);
-        $this->actingAs(Admin::factory()->role('lecture')->create(), 'admin');
+        $other = Admin::factory()->create();
+        $this->actingAs(Admin::factory()->role('tech')->create(), 'admin'); // lecture seule sur les administrateurs
 
-        $this->get(route('admin.boxes.show', $box))->assertOk()->assertDontSee('Marquer comme vidée');
-        $this->post(route('admin.boxes.collect', $box))->assertForbidden();
-        $this->assertSame(10, $box->fresh()->fill);
+        $this->get(route('admin.admins.show', $other))->assertOk()->assertDontSee('Enregistrer');
+        $this->post(route('admin.admins.status', $other), ['status' => 'disabled'])->assertForbidden();
+        $this->assertSame('active', $other->fresh()->status);
     }
 }

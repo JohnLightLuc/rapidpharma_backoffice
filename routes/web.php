@@ -10,7 +10,11 @@ Route::pattern('code', '[A-Za-z0-9-]+');
 Route::pattern('client', '[A-Za-z0-9-]+');
 Route::pattern('search', '[A-Za-z0-9-]+');
 Route::pattern('ticket', '[A-Za-z0-9-]+');
+Route::pattern('month', '\d{4}-(0[1-9]|1[0-2])');
 Route::pattern('type', '[a-z_]+');
+Route::pattern('organisme', '[0-9]+');
+Route::pattern('box', 'BX-[A-Za-z0-9]+');
+Route::pattern('article', '[0-9]+');
 
 // Lien envoyé par l'API dans l'e-mail d'invitation
 Route::middleware('guest:admin')->name('admin.')->group(function () {
@@ -52,7 +56,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('box/create', [Admin\BoxController::class, 'create'])->middleware('access:boxes,w')->name('boxes.create');
             Route::post('box', [Admin\BoxController::class, 'store'])->middleware('access:boxes,w')->name('boxes.store');
             Route::get('box/{box}', [Admin\BoxController::class, 'show'])->name('boxes.show');
+            Route::post('box/{box}', [Admin\BoxController::class, 'update'])->middleware('access:boxes,w')->name('boxes.update');
             Route::post('box/{box}/toggle', [Admin\BoxController::class, 'toggle'])->middleware('access:boxes,w')->name('boxes.toggle');
+            Route::post('box/{box}/photo', [Admin\BoxController::class, 'photo'])->middleware('access:boxes,w')->name('boxes.photo');
             Route::post('box/{box}/collect', [Admin\BoxController::class, 'collect'])->middleware('access:boxes,w')->name('boxes.collect');
         });
         Route::middleware('access:garde')->group(function () {
@@ -63,7 +69,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::middleware('access:orgs')->group(function () {
             Route::get('organismes', [Admin\OrganismeController::class, 'index'])->name('organismes.index');
             Route::post('organismes', [Admin\OrganismeController::class, 'store'])->middleware('access:orgs,w')->name('organismes.store');
-            Route::post('organismes/{organisme}/validate', [Admin\OrganismeController::class, 'approve'])->middleware('access:orgs,w')->name('organismes.approve');
+            Route::post('organismes/{organisme}', [Admin\OrganismeController::class, 'update'])->middleware('access:orgs,w')->name('organismes.update');
+            Route::post('organismes/{organisme}/status', [Admin\OrganismeController::class, 'status'])->middleware('access:orgs,w')->name('organismes.status');
             Route::post('organismes/{organisme}/merge', [Admin\OrganismeController::class, 'merge'])->middleware('access:orgs,w')->name('organismes.merge');
             Route::post('organismes/{organisme}/reject', [Admin\OrganismeController::class, 'reject'])->middleware('access:orgs,w')->name('organismes.reject');
         });
@@ -109,8 +116,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
         Route::middleware('access:content')->group(function () {
             Route::get('contenus', [Admin\ContentController::class, 'index'])->name('content.index');
-            Route::post('contenus/{article}/{action}', [Admin\ContentController::class, 'moderate'])->middleware('access:content,w')
-                ->whereIn('action', ['publish', 'remove', 'restore'])->name('content.moderate');
+            Route::get('contenus/{article}', [Admin\ContentController::class, 'show'])->name('content.show');
+            Route::post('contenus/{article}/decision', [Admin\ContentController::class, 'decide'])->middleware('access:content,w')->name('content.decide');
         });
 
         // Configuration

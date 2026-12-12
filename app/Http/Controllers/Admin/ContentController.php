@@ -2,25 +2,34 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Article;
-use App\Services\AuditService;
 use Illuminate\Http\Request;
 
+/** Relecture des conseils et astuces des pharmacies, avant publication ou après un signalement. */
 class ContentController extends Controller
 {
+    public function __construct(private ApiClient $api) {}
+
     public function index(Request $request)
     {
-        $st = $request->get('status', 'review');
+        $filters = array_filter($request->only('status', 'type', 'q', 'page'));
 
-        return view('content.index', ['articles' => Article::with('pharmacy')->where('status', $st)->latest()->paginate(20), 'status' => $st]);
+        return view('content.index', $this->api->get('articles', $filters) + ['status' => $filters['status'] ?? 'review']);
     }
 
-    public function moderate(Article $article, string $action)
+    public function show(int $article)
     {
-        $article->update(['status' => ['publish' => 'published', 'remove' => 'removed', 'restore' => 'published'][$action]]);
-        AuditService::log('Contenu · '.$action, $article->title);
+        return view('content.show', ['a' => $this->api->get("articles/{$article}")['data']]);
+    }
 
-        return back();
+    /** `updated_at` est celui de la version lue : l'API refuse si l'article a changé entre-temps. */
+    public function decide(Request $request, int $article)
+    {
+        $a = $this->api->post("articles/{$article}/decision", array_filter($request->only('decision', 'reason', 'updated_at')))['data'];
+
+        return redirect()->route('admin.content.index')->with('status', $a['status'] === 'published'
+            ? "« {$a['title']} » est publié. La pharmacie est notifiée."
+            : "« {$a['title']} » est retiré. La pharmacie reçoit le motif.");
     }
 }

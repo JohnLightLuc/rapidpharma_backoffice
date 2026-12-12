@@ -26,7 +26,12 @@ abstract class TestCase extends BaseTestCase
             'GET clients' => [200, $list],
             'GET searches' => [200, $list],
             'GET tickets' => [200, $list + ['counts' => ['new' => 0, 'in_progress' => 0, 'unassigned' => 0]]],
+            'GET boxes' => [200, ['data' => [], 'counts' => ['total' => 0, 'active' => 0, 'to_empty' => 0]]],
+            'GET organismes' => [200, ['data' => [], 'counts' => ['to_review' => 0]]],
+            'GET articles' => [200, $list + ['counts' => ['review' => 0, 'reported' => 0, 'published' => 0, 'removed' => 0]]],
         ];
+        // Planning vide de n'importe quel mois
+        $this->api['GET garde/'.now()->addMonth()->format('Y-m')] = [200, ['data' => ['month' => now()->addMonth()->format('Y-m'), 'status' => null, 'published_at' => null, 'weeks' => []]]];
 
         Http::fake(function (Request $request) {
             $call = $request->method().' '.str($request->url())->after('/api/v1/admin/')->before('?');

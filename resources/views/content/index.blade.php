@@ -3,16 +3,17 @@
 @section('title', 'Modération des contenus')
 @section('content')
 <div class="card">
+    @include('partials.filters', ['tabs' => ['review' => 'À relire', 'reported' => 'Signalés', 'published' => 'Publiés', 'removed' => 'Retirés', 'all' => 'Tous'], 'counts' => $counts + ['all' => array_sum($counts)], 'placeholder' => 'Titre, auteur, pharmacie'])
     <table class="table">
-        <thead><tr><th>Titre</th><th>Officine</th><th>Type</th><th>Signalements</th><th>Statut</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Titre</th><th>Pharmacie</th><th>Type</th><th>Thème</th><th>Signalements</th><th>Modifié le</th><th>Statut</th></tr></thead>
         <tbody>
-        @forelse ($articles as $x)
-            <tr><td>{{ $x->title }}</td><td>{{ $x->pharmacy->name }}</td><td>{{ ucfirst($x->type) }}</td><td>{{ $x->reports }}</td><td>@include('partials.status', ['status' => $x->status])</td><td>@if ($canWrite)<form method="POST" action="{{ route('admin.content.moderate', [$x, $x->status === 'published' ? 'remove' : 'publish']) }}">@csrf<button class="btn btn-outline">{{ $x->status === 'published' ? 'Retirer' : 'Publier' }}</button></form>@endif</td></tr>
+        @forelse ($data as $x)
+            <tr><td><a href="{{ route('admin.content.show', $x['id']) }}">{{ $x['title'] }}</a></td><td>{{ $x['pharmacy']['name'] }}</td><td>{{ ucfirst($x['type']) }}</td><td>{{ $x['theme'] ?? '—' }}</td><td>{{ $x['reports'] }}</td><td>@jourheure($x['updated_at'])</td><td>@include('partials.status', ['status' => $x['status']])</td></tr>
         @empty
-            <tr><td colspan="6" style="color:var(--rp-muted)">Aucun élément.</td></tr>
+            <tr><td colspan="7" style="color:var(--rp-muted)">Aucun article.</td></tr>
         @endforelse
         </tbody>
     </table>
-    @if (method_exists($articles, 'links')) {{ $articles->links() }} @endif
+    @include('partials.pager')
 </div>
 @endsection

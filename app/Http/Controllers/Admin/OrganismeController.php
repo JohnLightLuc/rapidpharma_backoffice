@@ -2,60 +2,63 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Organisme;
-use App\Services\AuditService;
-use App\Services\OrganismeService;
 use Illuminate\Http\Request;
 
+/** Référentiel des assurances, mutuelles, gestionnaires et bons. Les ajouts des applications sont contrôlés ici. */
 class OrganismeController extends Controller
 {
-    public function __construct(private OrganismeService $service) {}
+    public const TYPES = ['assurance' => 'Assurance', 'mutuelle' => 'Mutuelle', 'gestionnaire' => 'Gestionnaire', 'bon' => 'Bon de prise en charge'];
+
+    public function __construct(private ApiClient $api) {}
 
     public function index(Request $request)
     {
-        $tab = $request->get('tab', 'all');
-        $q = Organisme::withCount(['pharmacies', 'clients'])->orderBy('name');
-        if ($tab === 'new') {
-            $q->whereIn('status', ['new', 'dup']);
-        } elseif ($tab !== 'all') {
-            $q->where('type', $tab);
-        }
+        $filters = array_filter($request->only('status', 'type', 'q'));
+        $result = $this->api->get('organismes', $filters);
+        $targets = ($filters['status'] ?? null) === 'ok' ? $result['data'] : $this->api->get('organismes', ['status' => 'ok'])['data'];
 
-        return view('organismes.index', ['organismes' => $q->get(), 'tab' => $tab, 'targets' => Organisme::where('status', 'ok')->orderBy('name')->get()]);
+        return view('organismes.index', $result + [
+            'status' => $filters['status'] ?? null,
+            'types' => self::TYPES,
+            'targets' => $targets,
+        ]);
     }
 
     public function store(Request $request)
     {
-        $data = $request->validate(['name' => ['required', 'string', 'min:2', 'max:120'], 'type' => ['required', 'in:assurance,mutuelle,gestionnaire,bon']]);
-        $o = $this->service->findOrDeclare($data['name'], $data['type'], 'admin', auth('admin')->id());
-        $o->update(['status' => 'ok']);
-        AuditService::log('Organisme ajouté', $o->name);
+        $o = $this->api->post('organismes', array_filter($request->only('name', 'sigle', 'type')))['data'];
 
-        return back()->with('status', $o->name.' ajouté au référentiel.');
+        return back()->with('status', "{$o['name']} ajouté au référentiel.");
     }
 
-    public function approve(Organisme $organisme)
+    public function update(Request $request, int $organisme)
     {
-        $organisme->update(['status' => 'ok']);
-        AuditService::log('Organisme validé', $organisme->name);
+        $o = $this->api->patch("organismes/{$organisme}", $request->only('name', 'sigle', 'type'))['data'];
 
-        return back();
+        return back()->with('status', "{$o['name']} modifié.");
     }
 
-    public function merge(Request $request, Organisme $organisme)
+    /** Valider ou réactiver (`ok`), désactiver (`off`). */
+    public function status(Request $request, int $organisme)
     {
-        $target = Organisme::findOrFail($request->validate(['target_id' => ['required', 'exists:organismes,id']])['target_id']);
-        $this->service->merge($organisme, $target);
+        $o = $this->api->patch("organismes/{$organisme}", $request->only('status'))['data'];
 
-        return back()->with('status', $organisme->name.' fusionné dans '.$target->name.'.');
+        return back()->with('status', $o['status'] === 'off' ? "{$o['name']} désactivé : il n'est plus proposé dans les applications." : "{$o['name']} validé.");
     }
 
-    public function reject(Organisme $organisme)
+    public function merge(Request $request, int $organisme)
     {
-        $organisme->update(['status' => 'rejected']);
-        AuditService::log('Organisme rejeté', $organisme->name);
+        $target = $this->api->post("organismes/{$organisme}/merge", ['target_id' => (int) $request->input('target_id')])['data'];
 
-        return back();
+        return back()->with('status', "Fusionné dans {$target['name']}.");
+    }
+
+    public function reject(int $organisme)
+    {
+        $this->api->post("organismes/{$organisme}/reject");
+
+        return back()->with('status', 'Organisme rejeté : il est retiré des pharmacies et des patients qui l\'avaient choisi.');
     }
 }

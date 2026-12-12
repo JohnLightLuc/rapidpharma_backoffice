@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\CollectionBox;
+use App\Models\Setting;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -40,16 +40,14 @@ class DashboardTest extends TestCase
     {
         $this->seed(DemoSeeder::class);
         $this->signIn();
-        $box = CollectionBox::first();
 
         foreach (collect(config('navigation'))->flatMap(fn ($s) => $s['items']) as [$module, , , $route]) {
             $response = $this->get(route($route))->assertOk();
             in_array($module, config('rapidpharma.api.modules'), true) ? $response->assertDontSee('pas encore relié') : $response->assertSee('pas encore relié');
         }
-        $this->get(route('admin.boxes.show', $box))->assertOk();
-        $this->get(route('admin.boxes.create'))->assertRedirect(route('admin.dashboard'));
-        $this->post(route('admin.boxes.toggle', $box))->assertSessionHasErrors('api');
-        $this->assertSame($box->status, $box->fresh()->status);
+        $price = Setting::get('search_price');
+        $this->put(route('admin.pricing.update'), ['search_price' => 999])->assertSessionHasErrors('api');
+        $this->assertSame($price, Setting::get('search_price'));
     }
 
     public function test_menu_is_shown_even_if_badges_fail(): void

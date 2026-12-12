@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
-use App\Models\Article;
 use App\Models\Pharmacy;
 use App\Models\Reservation;
 use App\Models\Search;
@@ -48,15 +47,6 @@ class SupportFinanceTest extends TestCase
 
         $this->assertSame(['no_answer', 'diffusing', 'diffusing'], [$old->fresh()->status, $recent->fresh()->status, $answered->fresh()->status]);
         $this->assertSame('expired', $reservation->fresh()->status);
-    }
-
-    public function test_rg100_article_moderation(): void
-    {
-        $a = Article::factory()->create();
-        $this->post(route('admin.content.moderate', [$a, 'publish']));
-        $this->assertSame('published', $a->fresh()->status);
-        $this->post(route('admin.content.moderate', [$a, 'remove']));
-        $this->assertSame('removed', $a->fresh()->status);
     }
 
     public function test_pricing_and_search_params_are_saved(): void
