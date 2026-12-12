@@ -13,12 +13,10 @@ php_www() { runuser -u www-data -- php "$@"; }
 mkdir -p storage/app/private storage/app/public storage/logs storage/framework/{cache/data,sessions,views}
 chown -R www-data:www-data storage
 
-# Seule la base SQLite de cette application est créée ici : le schéma de l'API n'appartient qu'à l'API.
+# Base propre au back office : seulement les sessions et le cache s'ils y sont rangés. Les données viennent de l'API.
 if [ "$DB_CONNECTION" = sqlite ]; then
-    new=false
-    [ -f "$DB_DATABASE" ] || { new=true; runuser -u www-data -- touch "$DB_DATABASE"; }
+    [ -f "$DB_DATABASE" ] || runuser -u www-data -- touch "$DB_DATABASE"
     php_www artisan migrate --force
-    if $new; then php_www artisan db:seed --force; fi
 fi
 
 php_www artisan optimize

@@ -45,7 +45,6 @@
             <form method="POST" action="{{ route('admin.logout') }}">@csrf<button class="btn btn-outline" title="Déconnexion"><span class="ms">logout</span></button></form>
         </header>
         <main class="main">
-            @if ($notConnected ?? false)<div class="flash err">Cet écran n'est pas encore relié à l'API : il montre des données de démonstration, en lecture seule.</div>@endif
             @if (session('status'))<div class="flash">{{ session('status') }}</div>@endif
             @if ($errors->any())<div class="flash err">{{ $errors->first() }}</div>@endif
             @yield('content')

@@ -2,14 +2,10 @@
 
 namespace Tests\Feature;
 
-use Database\Seeders\DemoSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class DashboardTest extends TestCase
 {
-    use RefreshDatabase;
-
     public function test_dashboard_shows_api_figures_alerts_and_searches(): void
     {
         $this->api['GET dashboard'][1]['data'] = $this->dashboard([
@@ -33,17 +29,6 @@ class DashboardTest extends TestCase
         $this->api['GET dashboard'][1]['data'] = ['latest_searches' => null] + $this->dashboard();
         $this->signIn('fin');
         $this->get('/admin')->assertOk()->assertDontSee('Dernières recherches')->assertSee('Rien à traiter');
-    }
-
-    public function test_screens_not_connected_yet_are_flagged_and_read_only(): void
-    {
-        $this->seed(DemoSeeder::class);
-        $this->signIn();
-
-        foreach (collect(config('navigation'))->flatMap(fn ($s) => $s['items']) as [$module, , , $route]) {
-            $response = $this->get(route($route))->assertOk();
-            in_array($module, config('rapidpharma.api.modules'), true) ? $response->assertDontSee('pas encore relié') : $response->assertSee('pas encore relié');
-        }
     }
 
     public function test_menu_is_shown_even_if_badges_fail(): void

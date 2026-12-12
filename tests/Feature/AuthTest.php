@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Admin;
+use App\Api\ApiAdmin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -127,9 +127,8 @@ class AuthTest extends TestCase
 
     public function test_disabled_admin_loses_access_on_next_request(): void
     {
-        $admin = Admin::factory()->create();
-        $admin->update(['status' => 'disabled']);
-        $this->actingAs($admin, 'admin')->get('/admin')->assertRedirect(route('admin.login'));
+        $admin = new ApiAdmin($this->account('super', ['status' => 'disabled']));
+        $this->withSession(['api_token' => encrypt('jeton-api')])->actingAs($admin, 'admin')->get('/admin')->assertRedirect(route('admin.login'));
         $this->assertGuest('admin');
     }
 }

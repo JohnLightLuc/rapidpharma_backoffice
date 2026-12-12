@@ -17,9 +17,8 @@ git clone <repo> rapidpharma-admin && cd rapidpharma-admin
 composer install
 cp .env.example .env
 php artisan key:generate
-# Renseigner API_URL et DB_* dans .env
-php artisan migrate --seed
-php artisan storage:link
+# Renseigner API_URL dans .env
+php artisan migrate
 php artisan serve --port=8001
 ```
 
@@ -32,24 +31,11 @@ L'API doit tourner sur `API_URL` (par défaut `http://localhost:8000/api/v1`). L
 - Une connexion dure 12 h au plus (réglage de l'API).
 - Sur l'API, `TRUSTED_PROXIES` doit contenir l'adresse IP du back office. Sans cela, le journal d'audit enregistre l'adresse du serveur à la place de celle de l'administrateur, et tous partagent la même limite d'envoi de codes.
 
-Les modules déjà reliés sont listés dans `config/rapidpharma.php` (`api.modules`). Les autres écrans lisent encore la base locale : un bandeau le signale et ils sont en lecture seule.
-
-| Relié | À relier |
-|---|---|
-| Connexion, invitation, tableau de bord, inscriptions (KYC), pharmacies | Tous les autres modules |
+Tous les écrans passent par l'API : le back office n'a aucune donnée métier en base. Sa propre base ne sert qu'aux sessions et au cache, s'ils y sont rangés (`SESSION_DRIVER`, `CACHE_STORE`).
 
 ### Essai rapide sans MySQL
 
-Dans `.env`, mettre `DB_CONNECTION=sqlite` et supprimer les autres lignes `DB_*`, puis :
-
-```bash
-touch database/database.sqlite
-php artisan migrate
-php artisan db:seed --class=DemoSeeder
-php artisan serve --port=8001
-```
-
-`DemoSeeder` remplit les écrans pas encore reliés à l'API avec des données fictives (clients, recherches, tickets, paiements…). Il refuse de s'exécuter en production.
+Dans `.env`, mettre `DB_CONNECTION=sqlite` et supprimer les autres lignes `DB_*`, puis `touch database/database.sqlite` et `php artisan migrate`.
 
 ## Tests
 
@@ -58,7 +44,7 @@ composer test                              # toute la suite
 php artisan test --filter=AuthTest         # une classe
 ```
 
-Les tests utilisent une base SQLite en mémoire (extension `pdo_sqlite`) et ne touchent jamais à la base de développement. L'API est simulée (`tests/TestCase.php`) : un appel non prévu fait échouer le test. Les noms de test reprennent les identifiants `RG-xx` de [docs/01-regles-metier.md](docs/01-regles-metier.md).
+L'API est simulée (`tests/TestCase.php`) : un appel non prévu fait échouer le test. Les noms de test reprennent les identifiants `RG-xx` de [docs/01-regles-metier.md](docs/01-regles-metier.md).
 
 ## Arborescence
 
@@ -66,11 +52,10 @@ Les tests utilisent une base SQLite en mémoire (extension `pdo_sqlite`) et ne t
 |---|---|
 | `app/Api` | Client de l'API, compte connecté, tableau de bord |
 | `app/Http/Controllers/Admin` | Contrôleurs par module |
-| `app/Models` | Modèles Eloquent |
-| `app/Services` | Recrédit, synchronisation officine (base locale, en attendant l'API) |
 | `app/Http/Middleware` | Contrôle d'accès par rôle |
-| `database/migrations` | Schéma complet |
-| `database/seeders` | Rôles, administrateurs, données pilote |
+| `database/migrations` | Sessions et cache |
+| `config/navigation.php` | Menu ; les droits de chaque compte viennent de l'API |
+| `config/roles.php` | Copie des rôles de l'API, pour les libellés et les tests |
 | `resources/views` | Gabarits Blade |
 | `public/assets` | Logo, symbole, CSS, JS |
 | `docs/` | Règles métier, architectures, navigation, charte graphique |

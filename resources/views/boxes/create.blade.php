@@ -21,8 +21,8 @@
         <textarea class="input" id="description" name="description" required minlength="10" maxlength="500" placeholder="Emplacement exact dans la pharmacie, horaires d'accès…">{{ old('description') }}</textarea>
     </div>
     <div class="field">
-        <label for="capacity">4. Capacité en dépôts (facultatif)</label>
-        <input class="input" type="number" id="capacity" name="capacity" min="1" max="1000" value="{{ old('capacity') }}" placeholder="{{ config('rapidpharma.box.capacity') }}" style="width:160px">
+        <label for="capacity">4. Capacité en dépôts (facultatif : sinon la valeur par défaut de l'API)</label>
+        <input class="input" type="number" id="capacity" name="capacity" min="1" max="1000" value="{{ old('capacity') }}" style="width:160px">
     </div>
     <div class="actions"><a class="btn btn-outline" href="{{ route('admin.boxes.index') }}">Annuler</a><button class="btn btn-primary">Créer la box</button></div>
 </form>
