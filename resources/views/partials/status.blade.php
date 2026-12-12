@@ -6,7 +6,7 @@ $map = [
     'no_answer' => ['Sans réponse', 'warn'], 'recredited' => ['Recréditée', 'info'],
     'new' => ['Nouveau', 'warn'], 'in_progress' => ['En cours', 'info'], 'waiting' => ['En attente', 'mute'], 'solved' => ['Résolu', 'ok'], 'closed' => ['Clôturé', 'mute'],
     'success' => ['Réussi', 'ok'], 'failed' => ['Échoué', 'ko'], 'refunded' => ['Remboursé', 'info'],
-    'invited' => ['Invité', 'warn'], 'disabled' => ['Désactivé', 'ko'],
+    'invited' => ['Invité', 'warn'], 'disabled' => ['Désactivé', 'ko'], 'deleted' => ['Supprimé', 'mute'],
     'review' => ['À relire', 'warn'], 'published' => ['Publié', 'ok'], 'reported' => ['Signalé', 'ko'],
 ];
 [$l, $c] = $map[$status] ?? [$status, 'mute'];

@@ -2,48 +2,43 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Client;
-use App\Services\AuditService;
-use App\Services\WalletService;
 use Illuminate\Http\Request;
 
+/** Patients vus par le support. Les données de santé n'y figurent pas. */
 class ClientController extends Controller
 {
+    public function __construct(private ApiClient $api) {}
+
     public function index(Request $request)
     {
-        $q = Client::query()->withCount('searches');
-        if ($s = $request->get('q')) {
-            $q->where(fn ($w) => $w->where('public_id', 'like', "%$s%")->orWhere('phone', 'like', "%$s%")->orWhere('nom', 'like', "%$s%")->orWhere('prenoms', 'like', "%$s%"));
-        }
+        $filters = $request->only('status', 'q', 'page');
 
-        return view('clients.index', ['clients' => $q->latest()->paginate(25)->withQueryString()]);
+        return view('clients.index', $this->api->get('clients', $filters) + ['status' => $filters['status'] ?? null]);
     }
 
-    public function show(Client $client)
+    public function show(string $client)
     {
-        return view('clients.show', [
-            'c' => $client->load('addresses', 'organismes'),
-            'subscription' => $client->activeSubscription(),
-            'transactions' => $client->walletTransactions()->latest()->limit(15)->get(),
-            'searches' => $client->searches()->latest()->limit(10)->get(),
-        ]);
+        return view('clients.show', ['c' => $this->api->get("clients/{$client}")['data']]);
     }
 
-    public function status(Request $request, Client $client)
+    public function transactions(Request $request, string $client)
     {
-        $client->update(['status' => $request->validate(['status' => ['required', 'in:active,suspended']])['status']]);
-        AuditService::log('Client · '.$client->status, $client->public_id);
-
-        return back();
+        return view('clients.transactions', $this->api->get("clients/{$client}/transactions", $request->only('page')) + ['id' => $client]);
     }
 
-    public function credit(Request $request, Client $client, WalletService $wallet)
+    public function status(Request $request, string $client)
     {
-        $data = $request->validate(['amount' => ['required', 'integer', 'min:100', 'max:10000'], 'reason' => ['required', 'string', 'max:200']]);
-        $wallet->credit($client, $data['amount'], $data['reason']);
-        AuditService::log('Crédit porte-monnaie', $client->public_id, $data);
+        $data = $this->api->post("clients/{$client}/status", $request->only('status', 'reason'))['data'];
 
-        return back()->with('status', number_format($data['amount'], 0, ',', ' ').' F crédités.');
+        return back()->with('status', $data['status'] === 'suspended' ? 'Compte suspendu : le patient est déconnecté.' : 'Compte réactivé.');
+    }
+
+    public function credit(Request $request, string $client)
+    {
+        $this->api->post("clients/{$client}/credit", ['amount' => (int) $request->input('amount'), 'reason' => $request->input('reason')]);
+
+        return back()->with('status', number_format((int) $request->input('amount'), 0, ',', ' ').' F crédités. Le patient est notifié.');
     }
 }

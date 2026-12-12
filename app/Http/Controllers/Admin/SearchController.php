@@ -2,37 +2,31 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Search;
-use App\Services\WalletService;
 use Illuminate\Http\Request;
-use RuntimeException;
 
+/** Recherches des patients. L'ordonnance et la photo du bon ne sont jamais montrées. */
 class SearchController extends Controller
 {
+    public function __construct(private ApiClient $api) {}
+
     public function index(Request $request)
     {
-        $q = Search::with('client', 'code.pharmacy')->withCount('responses');
-        if ($st = $request->get('status')) {
-            $q->where('status', $st);
-        }
+        $filters = array_filter($request->only('status', 'q', 'pharmacy', 'from', 'to', 'page'), fn ($v) => $v !== null && $v !== '');
 
-        return view('searches.index', ['searches' => $q->latest()->paginate(30)->withQueryString()]);
+        return view('searches.index', $this->api->get('searches', $filters) + ['status' => $filters['status'] ?? null]);
     }
 
-    public function show(Search $search)
+    public function show(string $search)
     {
-        return view('searches.show', ['s' => $search->load('client', 'code.pharmacy', 'responses.pharmacy', 'reservation')]);
+        return view('searches.show', ['s' => $this->api->get("searches/{$search}")['data']]);
     }
 
-    public function recredit(Search $search, WalletService $wallet)
+    public function recredit(string $search)
     {
-        try {
-            $wallet->recreditSearch($search);
-        } catch (RuntimeException $e) {
-            return back()->withErrors(['recredit' => $e->getMessage()]);
-        }
+        $s = $this->api->post("searches/{$search}/recredit")['data'];
 
-        return back()->with('status', '100 F recrédités au client.');
+        return back()->with('status', "{$s['cost']} F recrédités au patient. Il est notifié.");
     }
 }

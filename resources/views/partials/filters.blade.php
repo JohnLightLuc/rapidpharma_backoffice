@@ -1,8 +1,8 @@
-{{-- Onglets par état et recherche. $tabs : valeur => libellé ('' = tous), $counts, $status, $placeholder --}}
+{{-- Onglets par état et recherche. $tabs : valeur => libellé ('' = tous), $counts (facultatif), $status, $placeholder --}}
 <div class="actions" style="justify-content:space-between;align-items:center;margin-bottom:12px">
     <nav class="actions" aria-label="Filtrer par état">
         @foreach ($tabs ?? [] as $value => $label)
-            <a class="btn {{ (string) $status === (string) $value ? 'btn-primary' : 'btn-outline' }}" href="{{ url()->current().'?'.http_build_query(array_filter(['status' => $value, 'q' => request('q')])) }}" @if ((string) $status === (string) $value) aria-current="page" @endif>{{ $label }} ({{ $value === '' ? array_sum($counts) : ($counts[$value] ?? 0) }})</a>
+            <a class="btn {{ (string) $status === (string) $value ? 'btn-primary' : 'btn-outline' }}" href="{{ url()->current().'?'.http_build_query(array_filter(['status' => $value, 'q' => request('q')])) }}" @if ((string) $status === (string) $value) aria-current="page" @endif>{{ $label }}@isset($counts) ({{ $value === '' ? array_sum($counts) : ($counts[$value] ?? 0) }})@endisset</a>
         @endforeach
     </nav>
     <form method="GET" class="actions" role="search">

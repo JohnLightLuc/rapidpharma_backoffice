@@ -3,6 +3,7 @@
 namespace App\Api;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 
 /** Seul point d'accès aux données : l'API RapidPharma, avec le jeton de l'administrateur connecté. */
@@ -25,6 +26,22 @@ class ApiClient
         return $this->send('PUT', $path, ['json' => $body]);
     }
 
+    public function patch(string $path, array $body = []): array
+    {
+        return $this->send('PATCH', $path, ['json' => $body]);
+    }
+
+    /** Envoi d'un fichier reçu du navigateur (photo), avec les autres champs du formulaire. */
+    public function upload(string $path, string $field, UploadedFile $file, array $body = []): array
+    {
+        $multipart = [['name' => $field, 'contents' => fopen($file->getRealPath(), 'r'), 'filename' => $file->getClientOriginalName()]];
+        foreach ($body as $name => $value) {
+            $multipart[] = ['name' => $name, 'contents' => (string) $value];
+        }
+
+        return $this->send('POST', $path, ['multipart' => $multipart]);
+    }
+
     /** Le jeton reste côté serveur, chiffré dans la session : le navigateur ne le reçoit jamais. */
     public function remember(string $token): void
     {
@@ -44,6 +61,10 @@ class ApiClient
             ->timeout(config('rapidpharma.api.timeout'))
             // Adresse de l'administrateur, pour le journal d'audit et les limites d'envoi de codes.
             ->withHeaders(['X-Forwarded-For' => request()->ip()]);
+
+        if (isset($options['multipart'])) {
+            $request->asMultipart();
+        }
 
         if ($this->hasToken()) {
             $request->withToken(decrypt(session(self::TOKEN)));

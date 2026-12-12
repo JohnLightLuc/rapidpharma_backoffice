@@ -7,6 +7,9 @@ Route::redirect('/', '/admin');
 
 // Ces valeurs sont reprises dans les adresses de l'API.
 Route::pattern('code', '[A-Za-z0-9-]+');
+Route::pattern('client', '[A-Za-z0-9-]+');
+Route::pattern('search', '[A-Za-z0-9-]+');
+Route::pattern('ticket', '[A-Za-z0-9-]+');
 Route::pattern('type', '[a-z_]+');
 
 // Lien envoyé par l'API dans l'e-mail d'invitation
@@ -69,6 +72,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::middleware('access:clients')->group(function () {
             Route::get('clients', [Admin\ClientController::class, 'index'])->name('clients.index');
             Route::get('clients/{client}', [Admin\ClientController::class, 'show'])->name('clients.show');
+            Route::get('clients/{client}/porte-monnaie', [Admin\ClientController::class, 'transactions'])->name('clients.transactions');
             Route::post('clients/{client}/status', [Admin\ClientController::class, 'status'])->middleware('access:clients,w')->name('clients.status');
             Route::post('clients/{client}/credit', [Admin\ClientController::class, 'credit'])->middleware('access:clients,w')->name('clients.credit');
         });
@@ -96,6 +100,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
                 Route::post('tickets/{ticket}/take', [Admin\TicketController::class, 'take'])->name('tickets.take');
                 Route::post('tickets/{ticket}/assign', [Admin\TicketController::class, 'assign'])->name('tickets.assign');
                 Route::post('tickets/{ticket}/status', [Admin\TicketController::class, 'status'])->name('tickets.status');
+                Route::post('tickets/{ticket}/priority', [Admin\TicketController::class, 'priority'])->name('tickets.priority');
                 Route::post('tickets/{ticket}/messages', [Admin\TicketController::class, 'reply'])->name('tickets.reply');
                 Route::post('tickets/{ticket}/recredit', [Admin\TicketController::class, 'recredit'])->name('tickets.recredit');
                 Route::post('tickets/{ticket}/close', [Admin\TicketController::class, 'close'])->name('tickets.close');

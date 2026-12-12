@@ -23,6 +23,9 @@ abstract class TestCase extends BaseTestCase
             'GET dashboard' => [200, ['data' => $this->dashboard()]],
             'GET applications' => [200, $list + ['counts' => ['pending' => 0, 'more' => 0, 'rejected' => 0, 'active' => 0]]],
             'GET pharmacies' => [200, $list + ['counts' => ['active' => 0, 'inactive' => 0, 'suspended' => 0, 'removed' => 0]]],
+            'GET clients' => [200, $list],
+            'GET searches' => [200, $list],
+            'GET tickets' => [200, $list + ['counts' => ['new' => 0, 'in_progress' => 0, 'unassigned' => 0]]],
         ];
 
         Http::fake(function (Request $request) {

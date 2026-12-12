@@ -5,8 +5,7 @@ namespace Tests\Feature;
 use App\Models\Admin;
 use App\Models\Client;
 use App\Models\CollectionBox;
-use App\Models\Search;
-use App\Models\Ticket;
+use App\Models\Pharmacy;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -58,8 +57,7 @@ class PagesTest extends TestCase
         $this->get(route('admin.admins.journal'))->assertOk();
 
         foreach ([
-            'admin.admins.show' => Admin::all(), 'admin.clients.show' => Client::all(), 'admin.boxes.show' => CollectionBox::all(),
-            'admin.searches.show' => Search::all(), 'admin.tickets.show' => Ticket::all(),
+            'admin.admins.show' => Admin::all(), 'admin.boxes.show' => CollectionBox::all(),
         ] as $route => $models) {
             $this->assertNotEmpty($models, $route);
             foreach ($models as $model) {
@@ -77,11 +75,11 @@ class PagesTest extends TestCase
 
     public function test_read_only_role_cannot_modify(): void
     {
-        $client = Client::factory()->create();
+        $box = CollectionBox::create(['code' => 'BX-1', 'pharmacy_id' => Pharmacy::factory()->create()->id, 'qr_payload' => 'x', 'capacity' => 40, 'fill' => 10, 'status' => 'active', 'description' => 'Test', 'installed_at' => now()]);
         $this->actingAs(Admin::factory()->role('lecture')->create(), 'admin');
 
-        $this->get(route('admin.clients.show', $client))->assertOk()->assertDontSee('Créditer');
-        $this->post(route('admin.clients.credit', $client), ['amount' => 500, 'reason' => 'x'])->assertForbidden();
-        $this->assertSame(0, $client->fresh()->wallet);
+        $this->get(route('admin.boxes.show', $box))->assertOk()->assertDontSee('Marquer comme vidée');
+        $this->post(route('admin.boxes.collect', $box))->assertForbidden();
+        $this->assertSame(10, $box->fresh()->fill);
     }
 }
