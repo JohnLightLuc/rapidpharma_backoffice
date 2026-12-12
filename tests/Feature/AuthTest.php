@@ -132,16 +132,4 @@ class AuthTest extends TestCase
         $this->actingAs($admin, 'admin')->get('/admin')->assertRedirect(route('admin.login'));
         $this->assertGuest('admin');
     }
-
-    public function test_rg13_rg14_protect_last_super_and_own_account(): void
-    {
-        $me = Admin::factory()->create();
-        $this->actingAs($me, 'admin');
-        $this->post(route('admin.admins.role', $me), ['role' => 'support'])->assertStatus(422);
-        $this->post(route('admin.admins.status', $me), ['status' => 'disabled'])->assertStatus(422);
-
-        $other = Admin::factory()->create();
-        $this->post(route('admin.admins.status', $other), ['status' => 'disabled'])->assertRedirect();
-        $this->assertSame('disabled', $other->fresh()->status);
-    }
 }

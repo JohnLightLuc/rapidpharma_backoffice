@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\Setting;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -45,9 +44,6 @@ class DashboardTest extends TestCase
             $response = $this->get(route($route))->assertOk();
             in_array($module, config('rapidpharma.api.modules'), true) ? $response->assertDontSee('pas encore relié') : $response->assertSee('pas encore relié');
         }
-        $price = Setting::get('search_price');
-        $this->put(route('admin.pricing.update'), ['search_price' => 999])->assertSessionHasErrors('api');
-        $this->assertSame($price, Setting::get('search_price'));
     }
 
     public function test_menu_is_shown_even_if_badges_fail(): void

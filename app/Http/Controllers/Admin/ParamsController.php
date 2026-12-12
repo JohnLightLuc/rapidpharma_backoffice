@@ -2,34 +2,32 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Setting;
-use App\Services\AuditService;
 use Illuminate\Http\Request;
 
+/** Paramètres des recherches. Le prix d'une recherche se règle dans la tarification. */
 class ParamsController extends Controller
 {
-    private array $defaults = [
-        'radius_default' => 3, 'radius_max' => 10, 'response_timeout' => 30,
-        'code_validity_hours' => 24, 'unanswered_suspend_after' => 5,
+    public const FIELDS = [
+        'radius_default' => ['Rayon proposé (km)', 0.5, 20, 0.5],
+        'radius_max' => ['Rayon maximal (km)', 0.5, 30, 0.5],
+        'response_timeout' => ['Délai de réponse des pharmacies (min)', 5, 240, 1],
+        'code_validity_hours' => ["Validité d'un code de recherche (h)", 1, 72, 1],
+        'unanswered_alert_after' => ['Requêtes sans réponse de suite avant une alerte', 1, 50, 1],
     ];
+
+    public function __construct(private ApiClient $api) {}
 
     public function edit()
     {
-        return view('params.edit', ['p' => array_merge($this->defaults, Setting::get('search_params', []))]);
+        return view('params.edit', $this->api->get('params')['data'] + ['fields' => self::FIELDS]);
     }
 
     public function update(Request $request)
     {
-        $data = $request->validate([
-            'radius_default' => ['required', 'numeric', 'min:0.5', 'max:20'],
-            'radius_max' => ['required', 'numeric', 'gte:radius_default', 'max:30'],
-            'response_timeout' => ['required', 'integer', 'min:5', 'max:240'],
-            'code_validity_hours' => ['required', 'integer', 'min:1', 'max:72'],
-            'unanswered_suspend_after' => ['required', 'integer', 'min:1', 'max:50'],
-        ]);
-        Setting::put('search_params', $data, auth('admin')->id());
-        AuditService::log('Paramètres de recherche modifiés', null, $data);
+        $values = collect(self::FIELDS)->map(fn ($f, $key) => is_numeric($v = $request->input($key)) ? $v + 0 : $v)->all();
+        $this->api->put('params', $values);
 
         return back()->with('status', 'Paramètres enregistrés.');
     }

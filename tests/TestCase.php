@@ -29,6 +29,11 @@ abstract class TestCase extends BaseTestCase
             'GET boxes' => [200, ['data' => [], 'counts' => ['total' => 0, 'active' => 0, 'to_empty' => 0]]],
             'GET organismes' => [200, ['data' => [], 'counts' => ['to_review' => 0]]],
             'GET articles' => [200, $list + ['counts' => ['review' => 0, 'reported' => 0, 'published' => 0, 'removed' => 0]]],
+            'GET pricing' => [200, ['data' => $this->pricing()]],
+            'GET params' => [200, ['data' => $this->params()]],
+            'GET admins' => [200, ['data' => [$this->account()]]],
+            'GET roles' => [200, ['data' => collect(config('roles'))->map(fn ($r, $k) => ['role' => $k, 'label' => $r['label'], 'description' => $r['description']])->values()->all()]],
+            'GET journal' => [200, $list],
         ];
         // Planning vide de n'importe quel mois
         $this->api['GET garde/'.now()->addMonth()->format('Y-m')] = [200, ['data' => ['month' => now()->addMonth()->format('Y-m'), 'status' => null, 'published_at' => null, 'weeks' => []]]];
@@ -52,6 +57,26 @@ abstract class TestCase extends BaseTestCase
         ];
     }
 
+    protected function pricing(): array
+    {
+        return [
+            'search_price' => 100,
+            'reservation' => ['enabled' => true, 'fee' => 100, 'pharmacy_share' => 30, 'hold_hours' => 4],
+            'plans' => [
+                'mensuel' => ['label' => 'Mensuel', 'price' => 500, 'months' => 1],
+                'trimestriel' => ['label' => 'Trimestriel', 'price' => 1250, 'months' => 3],
+                'annuel' => ['label' => 'Annuel', 'price' => 4000, 'months' => 12],
+            ],
+        ];
+    }
+
+    protected function params(): array
+    {
+        $values = ['radius_default' => 3, 'radius_max' => 10, 'response_timeout' => 30, 'code_validity_hours' => 24, 'unanswered_alert_after' => 5];
+
+        return ['values' => $values, 'defaults' => $values, 'updated_at' => null];
+    }
+
     /** Compte tel que l'API le renvoie, avec les droits du rôle. */
     protected function account(string $role = 'super', array $data = []): array
     {
@@ -60,7 +85,7 @@ abstract class TestCase extends BaseTestCase
 
         return $data + [
             'id' => 9001, 'name' => 'Aïcha Koffi', 'email' => 'aicha.koffi@rapidpharma.ci', 'phone' => null,
-            'role' => $role, 'role_label' => config("roles.{$role}.label"), 'status' => 'active',
+            'role' => $role, 'role_label' => config("roles.{$role}.label"), 'status' => 'active', 'last_login_at' => null, 'invite_expires_at' => null,
             'access' => $access === '*' ? $modules->mapWithKeys(fn ($m) => [$m => 'w'])->all() : $access,
         ];
     }

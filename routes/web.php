@@ -15,6 +15,7 @@ Route::pattern('type', '[a-z_]+');
 Route::pattern('organisme', '[0-9]+');
 Route::pattern('box', 'BX-[A-Za-z0-9]+');
 Route::pattern('article', '[0-9]+');
+Route::pattern('admin', '[0-9]+');
 
 // Lien envoyé par l'API dans l'e-mail d'invitation
 Route::middleware('guest:admin')->name('admin.')->group(function () {
@@ -131,6 +132,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::middleware('access:admins,w')->group(function () {
                 Route::post('administrateurs', [Admin\AdminController::class, 'invite'])->name('admins.invite');
                 Route::post('administrateurs/{admin}/role', [Admin\AdminController::class, 'role'])->name('admins.role');
+                Route::post('administrateurs/{admin}/invitation', [Admin\AdminController::class, 'resend'])->name('admins.resend');
                 Route::post('administrateurs/{admin}/status', [Admin\AdminController::class, 'status'])->name('admins.status');
             });
             Route::get('journal', [Admin\AdminController::class, 'journal'])->name('admins.journal');

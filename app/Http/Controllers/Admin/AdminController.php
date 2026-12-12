@@ -2,89 +2,68 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Admin;
-use App\Models\AuditLog;
-use App\Services\AuditService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
+/** Comptes de l'équipe et journal d'audit. Seul un super-administrateur modifie un compte. */
 class AdminController extends Controller
 {
+    public function __construct(private ApiClient $api) {}
+
     public function index()
     {
-        return view('admins.index', ['admins' => Admin::orderBy('name')->get(), 'roles' => config('roles')]);
+        return view('admins.index', ['admins' => $this->api->get('admins')['data'], 'roles' => $this->roles()]);
     }
 
-    public function show(Admin $admin)
+    public function show(int $admin)
     {
+        $a = collect($this->api->get('admins')['data'])->firstWhere('id', $admin);
+        abort_unless($a, 404);
+
         return view('admins.show', [
-            'a' => $admin,
-            'roles' => config('roles'),
+            'a' => $a,
+            'roles' => $this->roles(),
             'modules' => collect(config('navigation'))->flatMap(fn ($s) => $s['items']),
-            'logs' => AuditLog::where('admin_id', $admin->id)->latest('created_at')->limit(20)->get(),
         ]);
     }
 
     public function invite(Request $request)
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'unique:admins,email'],
-            'phone' => ['nullable', 'string', 'max:20'],
-            'role' => ['required', Rule::in(array_keys(config('roles')))],
-        ]);
-        $admin = Admin::create($data + [
-            'email' => mb_strtolower($data['email']),
-            'status' => 'invited',
-            'invited_by' => auth('admin')->id(),
-            'invite_token' => Str::random(48),
-            'invite_expires_at' => now()->addHours(48),
-        ]);
-        // TODO : Mail::to($admin)->send(new AdminInvitation($admin));
-        AuditService::log('Administrateur invité', $admin->email, ['role' => $admin->role]);
+        $a = $this->api->post('admins', array_filter($request->only('name', 'email', 'phone', 'role')))['data'];
 
-        return back()->with('status', 'Invitation envoyée à '.$admin->email.' (valable 48 h).');
+        return back()->with('status', "Invitation envoyée à {$a['email']}, valable 48 h.");
     }
 
-    public function role(Request $request, Admin $admin)
+    public function resend(int $admin)
     {
-        $role = $request->validate(['role' => ['required', Rule::in(array_keys(config('roles')))]])['role'];
-        $this->guardLastSuper($admin, $role !== 'super');
-        $old = $admin->role;
-        $admin->update(['role' => $role]);
-        AuditService::log('Rôle modifié', $admin->email, ['from' => $old, 'to' => $role]);
+        $a = $this->api->post("admins/{$admin}/invitation")['data'];
 
-        return back()->with('status', 'Rôle mis à jour. Les accès changent à la prochaine action.');
+        return back()->with('status', "Nouvelle invitation envoyée à {$a['email']}. L'ancien lien ne marche plus.");
     }
 
-    public function status(Request $request, Admin $admin)
+    public function role(Request $request, int $admin)
     {
-        abort_if($admin->is(auth('admin')->user()), 422, 'Vous ne pouvez pas désactiver votre propre compte.');
-        $status = $request->validate(['status' => ['required', 'in:active,disabled']])['status'];
-        $this->guardLastSuper($admin, $status === 'disabled');
-        $admin->update(['status' => $status]);
-        AuditService::log('Compte '.($status === 'active' ? 'réactivé' : 'désactivé'), $admin->email);
+        $this->api->patch("admins/{$admin}", $request->only('role'));
 
-        return back();
+        return back()->with('status', 'Rôle modifié. Les accès changent à la prochaine action.');
+    }
+
+    public function status(Request $request, int $admin)
+    {
+        $a = $this->api->patch("admins/{$admin}", $request->only('status'))['data'];
+
+        return back()->with('status', $a['status'] === 'disabled' ? 'Compte désactivé : ses connexions sont fermées.' : 'Compte réactivé.');
     }
 
     public function journal(Request $request)
     {
-        $q = AuditLog::with('admin')->latest('created_at');
-        if ($s = $request->get('q')) {
-            $q->where(fn ($w) => $w->where('action', 'like', "%$s%")->orWhere('target', 'like', "%$s%"));
-        }
-
-        return view('admins.journal', ['logs' => $q->paginate(50)->withQueryString()]);
+        return view('admins.journal', $this->api->get('journal', array_filter($request->only('q', 'page'))));
     }
 
-    /** Il doit toujours rester au moins un super-administrateur actif. */
-    private function guardLastSuper(Admin $admin, bool $removing): void
+    /** Rôles proposés par l'API : clé => libellé et description. */
+    private function roles(): array
     {
-        if ($removing && $admin->role === 'super' && Admin::where('role', 'super')->where('status', 'active')->count() <= 1) {
-            abort(422, 'Impossible : il doit rester au moins un super-administrateur actif.');
-        }
+        return collect($this->api->get('roles')['data'])->keyBy('role')->all();
     }
 }

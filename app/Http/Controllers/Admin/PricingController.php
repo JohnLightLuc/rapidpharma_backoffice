@@ -2,40 +2,34 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Api\ApiClient;
 use App\Http\Controllers\Controller;
-use App\Models\Setting;
-use App\Services\AuditService;
 use Illuminate\Http\Request;
 
+/** Tarifs des recherches, des réservations et des abonnements. Ils s'appliquent aux nouvelles opérations. */
 class PricingController extends Controller
 {
+    public function __construct(private ApiClient $api) {}
+
     public function edit()
     {
-        return view('pricing.edit', [
-            'searchPrice' => Setting::get('search_price', config('rapidpharma.search_price')),
-            'reservation' => Setting::get('reservation', config('rapidpharma.reservation')),
-            'plans' => Setting::get('plans', config('rapidpharma.plans')),
-        ]);
+        return view('pricing.edit', ['t' => $this->api->get('pricing')['data']]);
     }
 
     public function update(Request $request)
     {
-        $data = $request->validate([
-            'search_price' => ['required', 'integer', 'min:0'],
-            'reservation.fee' => ['required', 'integer', 'min:0'], // montant fixe, jamais un pourcentage
-            'reservation.hold_hours' => ['required', 'integer', 'min:1', 'max:48'],
-            'plans.*.price' => ['required', 'integer', 'min:0'],
+        $int = fn ($v) => is_numeric($v) ? (int) $v : $v;
+        $this->api->put('pricing', [
+            'search_price' => $int($request->input('search_price')),
+            'reservation' => [
+                'enabled' => $request->boolean('reservation.enabled'),
+                'fee' => $int($request->input('reservation.fee')),
+                'pharmacy_share' => $int($request->input('reservation.pharmacy_share')),
+                'hold_hours' => $int($request->input('reservation.hold_hours')),
+            ],
+            'plans' => collect($request->input('plans', []))->map(fn ($p) => ['price' => $int($p['price'] ?? null)])->all(),
         ]);
-        $id = auth('admin')->id();
-        Setting::put('search_price', (int) $data['search_price'], $id);
-        Setting::put('reservation', array_merge(config('rapidpharma.reservation'), $data['reservation']), $id);
-        $plans = config('rapidpharma.plans');
-        foreach ($data['plans'] ?? [] as $k => $p) {
-            $plans[$k]['price'] = (int) $p['price'];
-        }
-        Setting::put('plans', $plans, $id);
-        AuditService::log('Tarification modifiée', null, $data);
 
-        return back()->with('status', 'Tarifs enregistrés. Applicables aux nouvelles opérations.');
+        return back()->with('status', 'Tarifs enregistrés. Ils s\'appliquent aux nouvelles opérations.');
     }
 }

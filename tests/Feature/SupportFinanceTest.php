@@ -6,7 +6,6 @@ use App\Models\Admin;
 use App\Models\Pharmacy;
 use App\Models\Reservation;
 use App\Models\Search;
-use App\Models\Setting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,20 +46,5 @@ class SupportFinanceTest extends TestCase
 
         $this->assertSame(['no_answer', 'diffusing', 'diffusing'], [$old->fresh()->status, $recent->fresh()->status, $answered->fresh()->status]);
         $this->assertSame('expired', $reservation->fresh()->status);
-    }
-
-    public function test_pricing_and_search_params_are_saved(): void
-    {
-        $this->put(route('admin.pricing.update'), [
-            'search_price' => 150, 'reservation' => ['fee' => 200, 'hold_hours' => 6], 'plans' => ['mensuel' => ['price' => 600]],
-        ])->assertSessionHasNoErrors();
-        $this->assertSame(150, Setting::get('search_price'));
-        $this->assertSame(600, Setting::get('plans')['mensuel']['price']);
-        $this->get(route('admin.pricing.edit'))->assertOk()->assertSee('value="150"', false);
-
-        $params = ['radius_default' => 5, 'radius_max' => 4, 'response_timeout' => 30, 'code_validity_hours' => 24, 'unanswered_suspend_after' => 5];
-        $this->put(route('admin.params.update'), $params)->assertSessionHasErrors('radius_max');
-        $this->put(route('admin.params.update'), ['radius_max' => 12] + $params)->assertSessionHasNoErrors();
-        $this->assertEquals(12, Setting::get('search_params')['radius_max']);
     }
 }

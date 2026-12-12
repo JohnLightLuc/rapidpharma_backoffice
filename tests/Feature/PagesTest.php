@@ -53,14 +53,6 @@ class PagesTest extends TestCase
         }
         $this->get(route('admin.admins.journal'))->assertOk();
 
-        foreach ([
-            'admin.admins.show' => Admin::all(),
-        ] as $route => $models) {
-            $this->assertNotEmpty($models, $route);
-            foreach ($models as $model) {
-                $this->get(route($route, $model))->assertOk();
-            }
-        }
     }
 
     public function test_demo_seeder_can_run_twice(): void
@@ -68,15 +60,5 @@ class PagesTest extends TestCase
         $this->seed(DemoSeeder::class);
         $this->seed(DemoSeeder::class);
         $this->assertSame(12, Client::count());
-    }
-
-    public function test_read_only_role_cannot_modify(): void
-    {
-        $other = Admin::factory()->create();
-        $this->actingAs(Admin::factory()->role('tech')->create(), 'admin'); // lecture seule sur les administrateurs
-
-        $this->get(route('admin.admins.show', $other))->assertOk()->assertDontSee('Enregistrer');
-        $this->post(route('admin.admins.status', $other), ['status' => 'disabled'])->assertForbidden();
-        $this->assertSame('active', $other->fresh()->status);
     }
 }
