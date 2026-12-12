@@ -10,6 +10,7 @@ Route::pattern('code', '[A-Za-z0-9-]+');
 Route::pattern('client', '[A-Za-z0-9-]+');
 Route::pattern('search', '[A-Za-z0-9-]+');
 Route::pattern('ticket', '[A-Za-z0-9-]+');
+Route::pattern('message', 'CT-[0-9]{4}-[0-9]{5}');
 Route::pattern('month', '\d{4}-(0[1-9]|1[0-2])');
 Route::pattern('type', '[a-z_]+');
 Route::pattern('organisme', '[0-9]+');
@@ -115,6 +116,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
                 Route::post('tickets/{ticket}/recredit', [Admin\TicketController::class, 'recredit'])->name('tickets.recredit');
                 Route::post('tickets/{ticket}/close', [Admin\TicketController::class, 'close'])->name('tickets.close');
                 Route::post('tickets/{ticket}/reopen', [Admin\TicketController::class, 'reopen'])->name('tickets.reopen');
+            });
+        });
+        Route::middleware('access:tickets')->group(function () {
+            Route::get('messages-du-site', [Admin\ContactMessageController::class, 'index'])->name('contact-messages.index');
+            Route::get('messages-du-site/{message}', [Admin\ContactMessageController::class, 'show'])->name('contact-messages.show');
+            Route::middleware('access:tickets,w')->group(function () {
+                Route::post('messages-du-site/{message}/take', [Admin\ContactMessageController::class, 'take'])->name('contact-messages.take');
+                Route::post('messages-du-site/{message}', [Admin\ContactMessageController::class, 'update'])->name('contact-messages.update');
             });
         });
         Route::middleware('access:content')->group(function () {

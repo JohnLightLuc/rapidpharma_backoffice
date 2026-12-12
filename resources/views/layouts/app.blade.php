@@ -22,10 +22,11 @@
             @php($items = collect($section['items'])->filter(fn ($i) => $me->canRead($i[0])))
             @if ($items->isNotEmpty())
                 <div class="nav-section">{{ $section['section'] }}</div>
-                @foreach ($items as [$key, $label, $icon, $route])
+                @foreach ($items as $item)
+                    @php([$key, $label, $icon, $route] = $item)
                     <a href="{{ route($route) }}" title="{{ $label }}" class="nav-item {{ request()->routeIs($route, preg_replace('/\.(index|edit)$/', '.*', $route)) ? 'active' : '' }}">
                         <span class="ms">{{ $icon }}</span><span class="nav-label">{{ $label }}</span>
-                        @if ($n = $badges[['kyc' => 'applications', 'tickets' => 'tickets'][$key] ?? ''] ?? 0)<span class="nav-badge nav-label">{{ $n }}</span>@endif
+                        @if ($n = $badges[$item[4] ?? ['kyc' => 'applications', 'tickets' => 'tickets'][$key] ?? ''] ?? 0)<span class="nav-badge nav-label">{{ $n }}</span>@endif
                     </a>
                 @endforeach
             @endif

@@ -26,7 +26,7 @@ class PagesTest extends TestCase
     {
         $admin = $this->signIn($role);
         $items = collect(config('navigation'))->flatMap(fn ($s) => $s['items']);
-        $this->assertEqualsCanonicalizing(array_keys(self::MATRIX), $items->pluck(0)->all());
+        $this->assertEqualsCanonicalizing(array_keys(self::MATRIX), $items->pluck(0)->unique()->values()->all()); // Messages du site : module tickets
 
         foreach ($items as [$module, , , $route]) {
             $expected = self::MATRIX[$module][$column];

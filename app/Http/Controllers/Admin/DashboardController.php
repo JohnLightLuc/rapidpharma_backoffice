@@ -11,6 +11,7 @@ class DashboardController extends Controller
     private const ROUTES = [
         'applications' => 'admin.kyc.index',
         'tickets' => 'admin.tickets.index',
+        'contact_messages' => 'admin.contact-messages.index',
         'boxes' => 'admin.boxes.index',
         'searches' => 'admin.searches.index',
         'pharmacies' => 'admin.pharmacies.index',

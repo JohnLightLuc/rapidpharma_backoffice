@@ -22,6 +22,7 @@ return [
     ]],
     ['section' => 'Support & qualité', 'items' => [
         ['tickets', 'Tickets de support', 'support_agent', 'admin.tickets.index'],
+        ['tickets', 'Messages du site', 'mail', 'admin.contact-messages.index', 'contact_messages'],
         ['content', 'Modération des contenus', 'article', 'admin.content.index'],
     ]],
     ['section' => 'Configuration', 'items' => [
