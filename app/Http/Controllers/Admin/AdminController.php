@@ -11,9 +11,17 @@ class AdminController extends Controller
 {
     public function __construct(private ApiClient $api) {}
 
-    public function index()
+    /** Une page, deux onglets : le journal d'audit (par défaut) et l'équipe. */
+    public function index(Request $request)
     {
-        return view('admins.index', ['admins' => $this->api->get('admins')['data'], 'roles' => $this->roles()]);
+        $tab = $request->get('onglet') === 'equipe' ? 'equipe' : 'journal';
+
+        return view('admins.index', [
+            'tab' => $tab,
+            'admins' => $this->api->get('admins')['data'],
+            'roles' => $this->roles(),
+            'journal' => $tab === 'journal' ? $this->api->get('journal', array_filter($request->only('q', 'page'))) : null,
+        ]);
     }
 
     public function show(int $admin)
@@ -30,9 +38,9 @@ class AdminController extends Controller
 
     public function invite(Request $request)
     {
-        $a = $this->api->post('admins', array_filter($request->only('name', 'email', 'phone', 'role')))['data'];
+        $a = $this->api->post('admins', array_filter($request->only('name', 'email', 'phone', 'role', 'message')))['data'];
 
-        return back()->with('status', "Invitation envoyée à {$a['email']}, valable 48 h.");
+        return redirect()->route('admin.admins.index', ['onglet' => 'equipe'])->with('status', "Invitation envoyée à {$a['email']}, valable 48 h.");
     }
 
     public function resend(int $admin)
@@ -58,7 +66,7 @@ class AdminController extends Controller
 
     public function journal(Request $request)
     {
-        return view('admins.journal', $this->api->get('journal', array_filter($request->only('q', 'page'))));
+        return redirect()->route('admin.admins.index', array_filter($request->only('q', 'page')));
     }
 
     /** Rôles proposés par l'API : clé => libellé et description. */

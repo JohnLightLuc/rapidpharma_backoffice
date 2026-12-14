@@ -41,9 +41,9 @@ class AuthTest extends TestCase
     public function test_rg01_login_with_code_then_logout(): void
     {
         $this->requestCode();
-        $this->get(route('admin.login.code'))->assertOk()->assertSee(self::EMAIL)->assertSee('Valable 10 minutes')->assertSee('Renvoyer dans 42 s');
+        $this->get(route('admin.login.code'))->assertOk()->assertSee(self::EMAIL)->assertSee('Il expire dans 10 min.')->assertSee('Renvoyer dans 42 s');
         $this->logIn();
-        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'auth/verify') && $r->data() === ['email' => self::EMAIL, 'code' => '123456']);
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'auth/verify') && $r->data() === ['email' => self::EMAIL, 'code' => '123456', 'client_ip' => '127.0.0.1', 'client_agent' => 'Symfony']);
 
         // Le jeton n'est jamais gardé en clair ni envoyé au navigateur.
         $this->assertNotSame('jeton-api', session('api_token'));

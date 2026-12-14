@@ -43,6 +43,9 @@ class PagesTest extends TestCase
         foreach (collect(config('navigation'))->flatMap(fn ($s) => $s['items']) as [, , , $route]) {
             $this->get(route($route))->assertOk();
         }
-        $this->get(route('admin.admins.journal'))->assertOk();
+        $this->get(route('admin.admins.journal'))->assertRedirect(route('admin.admins.index'));
+        foreach (array_keys(\App\Http\Controllers\Admin\ProfileController::TABS) as $tab) {
+            $this->get(route('admin.profile', ['onglet' => $tab]))->assertOk();
+        }
     }
 }

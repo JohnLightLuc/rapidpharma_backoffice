@@ -34,8 +34,9 @@ class ContactMessageTest extends TestCase
         $this->api['GET contact-messages'] = [200, ['data' => [$this->message()], 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1], 'counts' => ['new' => 3, 'in_progress' => 2, 'unassigned' => 4]]];
 
         $this->get(route('admin.contact-messages.index'))->assertOk()
-            ->assertSeeInOrder(['Messages du site', '3', '2', '4', 'CT-2612-04821', 'Aya &lt;Kouassi&gt;', 'Pharmacie', 'Nouveau', 'Non assigné'], false);
-        $this->get(route('admin.contact-messages.index', ['status' => 'done', 'profile' => 'patient', 'mine' => 1, 'q' => 'Bouaké']))->assertOk()->assertSee('Traité le');
+            ->assertSeeInOrder(['Messages du site', '3', '2', '4', 'CT-2612-04821', 'Aya &lt;Kouassi&gt;', 'Pharmacie', 'Non assigné', 'Nouveau'], false);
+        $this->api['GET contact-messages'][1]['data'] = [$this->message(['status' => 'done', 'handled_at' => '2026-12-12T15:00:00+00:00'])];
+        $this->get(route('admin.contact-messages.index', ['status' => 'done', 'profile' => 'patient', 'mine' => 1, 'q' => 'Bouaké']))->assertOk()->assertSee('Traité le 12 déc.')->assertSee('Traité');
         Http::assertSent(fn (Request $r) => str_ends_with(urldecode($r->url()), 'contact-messages?status=done&profile=patient&mine=1&q=Bouaké'));
     }
 
@@ -73,6 +74,6 @@ class ContactMessageTest extends TestCase
         $this->signIn('support');
         $this->api['GET dashboard'] = [200, ['data' => $this->dashboard(['alerts' => [['key' => 'tickets', 'label' => 'Tickets', 'count' => 0], ['key' => 'contact_messages', 'label' => 'Messages du site non traités', 'count' => 5]]])]];
 
-        $this->get(route('admin.tickets.index'))->assertOk()->assertSeeInOrder(['Messages du site', '<span class="nav-badge nav-label">5</span>'], false);
+        $this->get(route('admin.tickets.index'))->assertOk()->assertSeeInOrder(['Messages du site', '<span class="nav-b">5</span>'], false);
     }
 }

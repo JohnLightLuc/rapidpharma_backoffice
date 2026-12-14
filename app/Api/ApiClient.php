@@ -44,6 +44,11 @@ class ApiClient
         return $this->send('PATCH', $path, ['json' => $body]);
     }
 
+    public function delete(string $path): array
+    {
+        return $this->send('DELETE', $path, []);
+    }
+
     /** Envoi d'un fichier reçu du navigateur (photo), avec les autres champs du formulaire. */
     public function upload(string $path, string $field, UploadedFile $file, array $body = []): array
     {

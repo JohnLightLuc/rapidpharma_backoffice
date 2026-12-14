@@ -21,7 +21,19 @@ class ParamsController extends Controller
 
     public function edit()
     {
-        return view('params.edit', $this->api->get('params')['data'] + ['fields' => self::FIELDS]);
+        $data = $this->api->get('params')['data'];
+        // Point de référence : le centre de la commune qui compte le plus d'officines actives.
+        $by = collect($data['pharmacies'])->groupBy('commune')->sortByDesc(fn ($g) => $g->count());
+        $commune = $by->keys()->first();
+        $group = $by->first() ?? collect();
+        $center = $group->isEmpty() ? null : ['lat' => $group->avg('lat'), 'lng' => $group->avg('lng')];
+        // Écart de chaque officine au centre, en km (projection locale suffisante à cette échelle).
+        $points = $center ? collect($data['pharmacies'])->map(fn ($p) => [
+            'x' => round(($p['lng'] - $center['lng']) * 111.32 * cos(deg2rad($center['lat'])), 2),
+            'y' => round(($center['lat'] - $p['lat']) * 110.57, 2),
+        ])->values()->all() : [];
+
+        return view('params.edit', $data + ['fields' => self::FIELDS, 'commune' => $commune, 'points' => $points]);
     }
 
     public function update(Request $request)

@@ -14,8 +14,9 @@ class ContentController extends Controller
     public function index(Request $request)
     {
         $filters = array_filter($request->only('status', 'type', 'q', 'page'));
+        $filters['status'] ??= 'all';
 
-        return view('content.index', $this->api->get('articles', $filters) + ['status' => $filters['status'] ?? 'review']);
+        return view('content.index', $this->api->get('articles', $filters) + ['status' => $filters['status'] === 'all' ? '' : $filters['status']]);
     }
 
     public function show(int $article)

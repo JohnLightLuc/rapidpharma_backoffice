@@ -24,16 +24,21 @@ class TicketController extends Controller
             'q' => $request->get('q'),
             'page' => $request->get('page'),
         ]);
+        $list = $this->api->get('tickets', $query);
+        // Le ticket ouvert à droite : celui demandé, sinon le premier de la liste.
+        $ref = $request->get('t') ?? ($list['data'][0]['ref'] ?? null);
 
-        return view('tickets.index', $this->api->get('tickets', $query) + ['filters' => $filters]);
-    }
-
-    public function show(string $ticket)
-    {
-        return view('tickets.show', [
-            't' => $this->api->get("tickets/{$ticket}")['data'],
+        return view('tickets.index', $list + [
+            'filters' => $filters,
+            'mine' => $request->boolean('mine'),
+            't' => $ref ? $this->api->get("tickets/{$ref}")['data'] : null,
             'options' => $this->api->get('tickets/options')['data'],
         ]);
+    }
+
+    public function show(Request $request, string $ticket)
+    {
+        return redirect()->route('admin.tickets.index', ['t' => $ticket] + $request->query());
     }
 
     public function take(string $ticket)
@@ -84,7 +89,7 @@ class TicketController extends Controller
     {
         $this->api->post("tickets/{$ticket}/close", array_filter($request->only('reason', 'message')));
 
-        return redirect()->route('admin.tickets.index')->with('status', "Ticket {$ticket} clôturé.");
+        return back()->with('status', "Ticket {$ticket} clôturé.");
     }
 
     public function reopen(string $ticket)

@@ -39,10 +39,21 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
     Route::middleware('auth:admin')->group(function () {
         Route::get('/', [Admin\DashboardController::class, 'index'])->middleware('access:dash')->name('dashboard');
+        Route::get('export', [Admin\DashboardController::class, 'export'])->middleware('access:dash')->name('dashboard.export');
+        Route::get('rechercher', Admin\GlobalSearchController::class)->name('search');
+        Route::get('profil', [Admin\ProfileController::class, 'show'])->name('profile');
+        Route::post('profil', [Admin\ProfileController::class, 'update'])->name('profile.update');
+        Route::post('profil/notifications', [Admin\ProfileController::class, 'preferences'])->name('profile.preferences');
+        Route::post('profil/sessions/autres', [Admin\ProfileController::class, 'revokeOthers'])->name('profile.sessions.others');
+        Route::post('profil/sessions/{session}', [Admin\ProfileController::class, 'revoke'])->whereNumber('session')->name('profile.sessions.revoke');
+        Route::get('notifications/{id}', [Admin\NotificationController::class, 'open'])->whereUuid('id')->name('notifications.open');
+        Route::post('notifications/lues', [Admin\NotificationController::class, 'readAll'])->name('notifications.read-all');
 
         // Officines
         Route::middleware('access:kyc')->group(function () {
             Route::get('kyc', [Admin\KycController::class, 'index'])->name('kyc.index');
+            Route::get('kyc/liste-officielle/modele', [Admin\KycController::class, 'officialTemplate'])->name('kyc.official.template');
+            Route::post('kyc/liste-officielle', [Admin\KycController::class, 'officialImport'])->middleware('access:kyc,w')->name('kyc.official.import');
             Route::get('kyc/{code}', [Admin\KycController::class, 'show'])->name('kyc.show');
             Route::get('kyc/{code}/pieces/{type}', [Admin\KycController::class, 'document'])->name('kyc.document');
             Route::post('kyc/{code}/pieces/{type}', [Admin\KycController::class, 'check'])->middleware('access:kyc,w')->name('kyc.check');
@@ -50,15 +61,18 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
         Route::middleware('access:pharmas')->group(function () {
             Route::get('pharmacies', [Admin\PharmacyController::class, 'index'])->name('pharmacies.index');
+            Route::get('pharmacies/export', [Admin\PharmacyController::class, 'export'])->name('pharmacies.export');
             Route::get('pharmacies/{code}', [Admin\PharmacyController::class, 'show'])->name('pharmacies.show');
             Route::get('pharmacies/{code}/activite', [Admin\PharmacyController::class, 'activity'])->name('pharmacies.activity');
             Route::post('pharmacies/{code}/status', [Admin\PharmacyController::class, 'status'])->middleware('access:pharmas,w')->name('pharmacies.status');
+            Route::post('pharmacies/{code}/relance', [Admin\PharmacyController::class, 'remind'])->middleware('access:pharmas,w')->name('pharmacies.remind');
         });
         Route::middleware('access:boxes')->group(function () {
             Route::get('box', [Admin\BoxController::class, 'index'])->name('boxes.index');
             Route::get('box/create', [Admin\BoxController::class, 'create'])->middleware('access:boxes,w')->name('boxes.create');
             Route::post('box', [Admin\BoxController::class, 'store'])->middleware('access:boxes,w')->name('boxes.store');
             Route::get('box/{box}', [Admin\BoxController::class, 'show'])->name('boxes.show');
+            Route::get('box/{box}/imprimer', [Admin\BoxController::class, 'print'])->name('boxes.print');
             Route::post('box/{box}', [Admin\BoxController::class, 'update'])->middleware('access:boxes,w')->name('boxes.update');
             Route::post('box/{box}/toggle', [Admin\BoxController::class, 'toggle'])->middleware('access:boxes,w')->name('boxes.toggle');
             Route::post('box/{box}/photo', [Admin\BoxController::class, 'photo'])->middleware('access:boxes,w')->name('boxes.photo');
@@ -68,10 +82,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('garde', [Admin\GardeController::class, 'index'])->name('garde.index');
             Route::post('garde/{month}', [Admin\GardeController::class, 'save'])->middleware('access:garde,w')->name('garde.save');
             Route::post('garde/{month}/publish', [Admin\GardeController::class, 'publish'])->middleware('access:garde,w')->name('garde.publish');
+            Route::post('garde/{month}/remplacer', [Admin\GardeController::class, 'replace'])->middleware('access:garde,w')->name('garde.replace');
+            Route::post('garde/{month}/importer', [Admin\GardeController::class, 'import'])->middleware('access:garde,w')->name('garde.import');
         });
         Route::middleware('access:orgs')->group(function () {
             Route::get('organismes', [Admin\OrganismeController::class, 'index'])->name('organismes.index');
             Route::post('organismes', [Admin\OrganismeController::class, 'store'])->middleware('access:orgs,w')->name('organismes.store');
+            Route::get('organismes/modele', [Admin\OrganismeController::class, 'template'])->name('organismes.template');
+            Route::post('organismes/importer', [Admin\OrganismeController::class, 'import'])->middleware('access:orgs,w')->name('organismes.import');
             Route::post('organismes/{organisme}', [Admin\OrganismeController::class, 'update'])->middleware('access:orgs,w')->name('organismes.update');
             Route::post('organismes/{organisme}/status', [Admin\OrganismeController::class, 'status'])->middleware('access:orgs,w')->name('organismes.status');
             Route::post('organismes/{organisme}/merge', [Admin\OrganismeController::class, 'merge'])->middleware('access:orgs,w')->name('organismes.merge');
@@ -81,22 +99,36 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Patients
         Route::middleware('access:clients')->group(function () {
             Route::get('clients', [Admin\ClientController::class, 'index'])->name('clients.index');
+            Route::get('clients/export', [Admin\ClientController::class, 'export'])->name('clients.export');
             Route::get('clients/{client}', [Admin\ClientController::class, 'show'])->name('clients.show');
             Route::get('clients/{client}/porte-monnaie', [Admin\ClientController::class, 'transactions'])->name('clients.transactions');
             Route::post('clients/{client}/status', [Admin\ClientController::class, 'status'])->middleware('access:clients,w')->name('clients.status');
             Route::post('clients/{client}/credit', [Admin\ClientController::class, 'credit'])->middleware('access:clients,w')->name('clients.credit');
+            Route::post('clients/{client}/abonnement', [Admin\ClientController::class, 'subscription'])->middleware('access:clients,w')->name('clients.subscription');
         });
         Route::middleware('access:searches')->group(function () {
             Route::get('recherches', [Admin\SearchController::class, 'index'])->name('searches.index');
+            Route::get('recherches/export', [Admin\SearchController::class, 'export'])->name('searches.export');
             Route::get('recherches/{search}', [Admin\SearchController::class, 'show'])->name('searches.show');
             Route::post('recherches/{search}/recredit', [Admin\SearchController::class, 'recredit'])->middleware('access:searches,w')->name('searches.recredit');
+            Route::post('recherches/{search}/cloturer', [Admin\SearchController::class, 'close'])->middleware('access:searches,w')->name('searches.close');
         });
         Route::get('abonnements', [Admin\SubscriptionController::class, 'index'])->middleware('access:subs')->name('subscriptions.index');
+        Route::get('abonnements/export', [Admin\SubscriptionController::class, 'export'])->middleware('access:subs')->name('subscriptions.export');
+        Route::post('abonnements/formules/{plan}', [Admin\SubscriptionController::class, 'plan'])->where('plan', '[a-z0-9_]+')->middleware('access:subs,w')->name('subscriptions.plan');
+        Route::post('abonnements/formules', [Admin\SubscriptionController::class, 'storePlan'])->middleware('access:subs,w')->name('subscriptions.plans.store');
         Route::get('sante', [Admin\SanteController::class, 'index'])->middleware('access:sante')->name('sante.index');
 
         // Finances
         Route::get('tresorerie', [Admin\TreasuryController::class, 'index'])->middleware('access:treso')->name('treasury.index');
+        Route::get('tresorerie/export', [Admin\TreasuryController::class, 'export'])->middleware('access:treso')->name('treasury.export');
+        Route::middleware('access:treso,w')->group(function () {
+            Route::post('tresorerie/virements', [Admin\TreasuryController::class, 'requestPayout'])->name('treasury.payouts.store');
+            Route::post('tresorerie/virements/{ref}/execute', [Admin\TreasuryController::class, 'payoutPaid'])->where('ref', 'VIR-[0-9]{4}-[0-9]{4}')->name('treasury.payouts.paid');
+            Route::post('tresorerie/virements/{ref}/annuler', [Admin\TreasuryController::class, 'payoutCancel'])->where('ref', 'VIR-[0-9]{4}-[0-9]{4}')->name('treasury.payouts.cancel');
+        });
         Route::get('paiements', [Admin\PaymentController::class, 'index'])->middleware('access:pays')->name('payments.index');
+        Route::get('paiements/export', [Admin\PaymentController::class, 'export'])->middleware('access:pays')->name('payments.export');
         Route::get('paiements/{payment}', [Admin\PaymentController::class, 'show'])->middleware('access:pays')->name('payments.show');
         Route::middleware('access:tarifs')->group(function () {
             Route::get('tarification', [Admin\PricingController::class, 'edit'])->name('pricing.edit');
