@@ -47,7 +47,9 @@ class AuthController extends Controller
         }
 
         try {
-            $data = $this->api->post('auth/verify', ['email' => $request->session()->get('otp.email'), 'code' => $code])['data'];
+            // Appareil de l'administrateur, montré dans ses sessions actives.
+            $data = $this->api->post('auth/verify', ['email' => $request->session()->get('otp.email'), 'code' => $code,
+                'client_ip' => $request->ip(), 'client_agent' => mb_substr((string) $request->userAgent(), 0, 255) ?: null])['data'];
         } catch (ApiException $e) {
             $left = $e->body['attempts_left'] ?? null;
 

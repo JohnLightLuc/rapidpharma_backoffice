@@ -10,17 +10,19 @@ class DashboardTest extends TestCase
     {
         $this->api['GET dashboard'][1]['data'] = $this->dashboard([
             'figures' => ['searches_today' => 1234, 'answer_rate_7d' => 87, 'reservations_today' => 5, 'active_pharmacies' => 6, 'clients' => 7],
+            'kpis' => ['codes' => 1234, 'codes_prev' => 1000, 'searches' => 1234, 'searches_prev' => 1000, 'answer_rate' => 87, 'answer_rate_prev' => 80, 'median_seconds' => 120, 'median_seconds_prev' => 150,
+                'clients' => 7, 'new_clients' => 1, 'subscribers' => 3, 'revenue' => 5000, 'revenue_prev' => 4000],
             'alerts' => [
-                ['key' => 'applications', 'label' => 'Inscriptions à valider', 'count' => 41],
-                ['key' => 'pharmacies', 'label' => 'Pharmacies sans réponse répétées', 'count' => 2],
+                ['key' => 'applications', 'label' => 'Inscriptions à valider', 'count' => 41, 'hint' => 'Plus ancien : 2 déc.'],
+                ['key' => 'pharmacies', 'label' => 'Pharmacies sans réponse répétées', 'count' => 2, 'hint' => null],
             ],
             'latest_searches' => [['ref' => 'RQ-1', 'client' => 'Awa <b>', 'mode' => 'liste', 'zone' => 'Cocody', 'status' => 'answered', 'created_at' => '2026-12-11T09:05:00+00:00']],
         ]);
         $this->signIn();
 
         $this->get('/admin')->assertOk()
-            ->assertSeeInOrder(['1 234', '87 %', 'Inscriptions à valider', '41', 'Pharmacies sans réponse répétées', 'RQ-1', 'Awa &lt;b&gt;', 'Répondue', '11/12/2026 09:05'], false)
-            ->assertSee('<span class="nav-badge nav-label">41</span>', false)
+            ->assertSeeInOrder(['Codes remis', '1 234', '+23 %', 'Taux de réponse', '87 %', 'Délai médian', '2 min', 'Recettes', '5 000 F', '+25 %', 'À traiter', '41 dossiers KYC à examiner', 'Plus ancien : 2 déc.', '2 officines à relancer'])
+            ->assertSee('<span class="nav-b">41</span>', false)
             ->assertDontSee('pas encore relié');
     }
 

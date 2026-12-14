@@ -9,6 +9,11 @@ $map = [
     'invited' => ['Invité', 'warn'], 'disabled' => ['Désactivé', 'ko'], 'deleted' => ['Supprimé', 'mute'], 'expired' => ['Expiré', 'mute'], 'cancelled' => ['Annulé', 'mute'],
     'review' => ['À relire', 'warn'], 'published' => ['Publié', 'ok'], 'reported' => ['Signalé', 'ko'],
 ];
+// $masc : libellés au masculin (un compte, un client).
+if ($masc ?? false) {
+    $map = array_replace($map, ['active' => ['Actif', 'ok'], 'inactive' => ['Inactif', 'mute'], 'suspended' => ['Suspendu', 'ko'], 'removed' => ['Retiré', 'mute'], 'rejected' => ['Refusé', 'ko']]);
+}
 [$l, $c] = $map[$status] ?? [$status, 'mute'];
+$c = $c === 'ko' ? 'bad' : $c;
 @endphp
 <span class="pill pill-{{ $c }}">{{ $l }}</span>

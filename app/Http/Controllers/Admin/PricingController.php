@@ -21,6 +21,7 @@ class PricingController extends Controller
         $int = fn ($v) => is_numeric($v) ? (int) $v : $v;
         $this->api->put('pricing', [
             'search_price' => $int($request->input('search_price')),
+            ...($request->filled('recharge_min') ? ['recharge_min' => $int($request->input('recharge_min'))] : []),
             'reservation' => [
                 'enabled' => $request->boolean('reservation.enabled'),
                 'fee' => $int($request->input('reservation.fee')),

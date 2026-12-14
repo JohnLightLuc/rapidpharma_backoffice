@@ -28,14 +28,14 @@ class ConfigurationTest extends TestCase
         $this->api['PUT pricing'] = [200, ['data' => $this->pricing()]];
 
         $this->get(route('admin.pricing.edit'))->assertOk()
-            ->assertSee('name="search_price" value="100"', false)->assertSee('Trimestriel · 3 mois')->assertSee('name="reservation[enabled]" value="1" checked', false);
+            ->assertSee('name="search_price" value="100"', false)->assertSeeInOrder(['Trimestriel', '1250', 'FCFA / 3 mois'])->assertSee('name="reservation[enabled]" value="1" checked', false);
 
         $this->put(route('admin.pricing.update'), [
-            'search_price' => '150', 'reservation' => ['enabled' => '0', 'fee' => '200', 'pharmacy_share' => '40', 'hold_hours' => '6'],
+            'search_price' => '150', 'recharge_min' => '500', 'reservation' => ['enabled' => '0', 'fee' => '200', 'pharmacy_share' => '40', 'hold_hours' => '6'],
             'plans' => ['mensuel' => ['price' => '600'], 'trimestriel' => ['price' => '1250'], 'annuel' => ['price' => '4000']],
         ])->assertSessionHas('status');
         $this->assertSentBody('PUT', 'admin/pricing', [
-            'search_price' => 150, 'reservation' => ['enabled' => false, 'fee' => 200, 'pharmacy_share' => 40, 'hold_hours' => 6],
+            'search_price' => 150, 'recharge_min' => 500, 'reservation' => ['enabled' => false, 'fee' => 200, 'pharmacy_share' => 40, 'hold_hours' => 6],
             'plans' => ['mensuel' => ['price' => 600], 'trimestriel' => ['price' => 1250], 'annuel' => ['price' => 4000]],
         ]);
     }
@@ -53,7 +53,7 @@ class ConfigurationTest extends TestCase
         $this->signIn('tech');
         $this->api['PUT params'] = [200, ['data' => $this->params()]];
 
-        $this->get(route('admin.params.edit'))->assertOk()->assertSee('name="radius_max" min="0.5" max="30" step="0.5" required value="10"', false)->assertSee('Par défaut : 5');
+        $this->get(route('admin.params.edit'))->assertOk()->assertSee('name="radius_max" value="10" min="0.5" max="30" step="0.5" required', false)->assertSee('par défaut 5');
         $this->put(route('admin.params.update'), ['radius_default' => '2.5', 'radius_max' => '12', 'response_timeout' => '30', 'code_validity_hours' => '24', 'unanswered_alert_after' => '5', 'autre' => 'x']);
         $this->assertSentBody('PUT', 'admin/params', ['radius_default' => 2.5, 'radius_max' => 12, 'response_timeout' => 30, 'code_validity_hours' => 24, 'unanswered_alert_after' => 5]);
     }
@@ -66,7 +66,7 @@ class ConfigurationTest extends TestCase
             $this->api[$call] = [200, ['data' => $this->member(['status' => 'disabled'])]];
         }
 
-        $this->get(route('admin.admins.index'))->assertOk()->assertSee('Moussa &lt;Traoré&gt;', false)->assertSee('Support client')->assertSee('Inviter');
+        $this->get(route('admin.admins.index', ['onglet' => 'equipe']))->assertOk()->assertSee('Moussa &lt;Traoré&gt;', false)->assertSee('Support patients')->assertSee('Inviter');
         $this->get(route('admin.admins.show', 9002))->assertOk()
             ->assertSee('Modifier le rôle')->assertSee('Désactiver le compte')->assertDontSee('Renvoyer')->assertSeeInOrder(['Clients', 'Modification', 'Recherches', 'Aucun']);
         $this->get(route('admin.admins.show', 9003))->assertOk()->assertSee('Renvoyer l\'invitation', false)->assertSee('13/12/2026');
@@ -94,7 +94,8 @@ class ConfigurationTest extends TestCase
     {
         $this->signIn('tech');
         $this->api['GET journal'] = [200, ['data' => [['id' => 1, 'admin' => 'Aïcha Koffi', 'action' => 'Rôle modifié', 'target' => 'moussa@rapidpharma.ci', 'meta' => ['from' => 'support', 'to' => 'ref'], 'ip' => '10.0.0.1', 'created_at' => '2026-12-10T08:00:00+00:00']], 'meta' => ['current_page' => 1, 'last_page' => 3, 'total' => 120]]];
-        $this->get(route('admin.admins.journal', ['q' => 'moussa']))->assertOk()->assertSee('Rôle modifié')->assertSee('{"from":"support","to":"ref"}')->assertSee('Page 1 sur 3');
+        $this->get(route('admin.admins.journal', ['q' => 'moussa']))->assertRedirect(route('admin.admins.index', ['q' => 'moussa']));
+        $this->get(route('admin.admins.index', ['q' => 'moussa']))->assertOk()->assertSee('Rôle modifié')->assertSee('from : support · to : ref')->assertSee('page 1 sur 3');
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'journal?q=moussa'));
     }
 

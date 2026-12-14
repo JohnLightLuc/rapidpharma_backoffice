@@ -18,7 +18,11 @@ class PharmacyReviewTest extends TestCase
             'name' => 'Pharmacie <Azur>', 'agrement' => 'AG-12', 'ville' => 'Abidjan', 'commune' => 'Cocody', 'quartier' => null, 'address' => 'Rue 1',
             'phone' => null, 'email' => null, 'lat' => 5.4, 'lng' => -3.9, 'titulaire' => 'Dr Awa', 'titulaire_ordre' => 'O-1',
             'titulaire_phone' => '0700000000', 'titulaire_email' => null, 'same_agrement' => [],
-            'documents' => array_map(fn ($type) => ['type' => $type, 'check' => $check, 'url' => "http://api.test/storage/{$type}?signature=x"], ['autorisation', 'carte_ordre', 'facade']),
+            'documents' => array_map(fn ($type) => ['type' => $type, 'check' => $check, 'note' => null, 'url' => "http://api.test/storage/{$type}?signature=x", 'name' => "{$type}.png", 'size' => 2048, 'uploaded_at' => '2026-12-10T09:00:00+00:00'], ['carte_ordre', 'autorisation', 'facade']),
+            'required_documents' => ['carte_ordre', 'autorisation', 'facade'],
+            'official' => null,
+            'official_list_size' => 0,
+            'rccm' => null,
         ];
     }
 
@@ -29,14 +33,17 @@ class PharmacyReviewTest extends TestCase
             'available' => true, 'unanswered_streak' => 6, 'garde_until' => null, 'box' => 'BX-0141', 'address' => null, 'landmark' => null, 'phone' => null,
             'mobile' => null, 'email' => null, 'agrement' => 'AG-1', 'review_note' => null, 'validated_at' => null, 'organismes' => ['MCI', 'SANLAM'], 'next_garde' => null,
             'team' => [['name' => 'Dr Koffi Jean', 'role' => 'titulaire', 'phone' => '0172305514', 'last_login_at' => null]],
+            'titulaire' => 'Dr Koffi Jean', 'lat' => 5.4, 'lng' => -3.98, 'hours' => null, 'since' => '2026-01-10T08:00:00+00:00',
         ];
     }
 
     private function showPharmacy(array $data = [], array $stats = []): void
     {
         $this->api['GET pharmacies/OFF-0141'] = [200, ['data' => $this->pharmacy($data), 'stats' => $stats + [
-            'period_days' => 30, 'requests' => 10, 'responses' => 8, 'answer_rate' => 80, 'avg_answer_seconds' => 95, 'reservations_picked' => 3, 'rating' => 4.5, 'reviews' => 2,
+            'period_days' => 30, 'inactive_after' => 5, 'codes' => 12, 'codes_prev' => 10, 'median_answer_seconds' => 95,
+            'requests' => 10, 'responses' => 8, 'answer_rate' => 80, 'avg_answer_seconds' => 95, 'reservations_picked' => 3, 'rating' => 4.5, 'reviews' => 2,
         ]]];
+        $this->api['GET pharmacies/OFF-0141/activity'] ??= [200, ['data' => [['id' => 1, 'member' => null, 'action' => 'Code remis', 'target' => 'RP-1', 'device' => null, 'created_at' => '2026-12-11T09:05:00+00:00']], 'meta' => self::META]];
     }
 
     private function assertSentBody(string $path, array $body): void
@@ -48,10 +55,11 @@ class PharmacyReviewTest extends TestCase
     {
         $this->signIn('ref');
         $this->api['GET applications'] = [200, ['data' => [$this->application()], 'meta' => ['current_page' => 2, 'last_page' => 3, 'total' => 45], 'counts' => ['pending' => 45, 'more' => 2, 'rejected' => 1, 'active' => 9]]];
+        $this->api['GET applications/OFF-0200'] = [200, ['data' => $this->application()]];
 
         $this->get(route('admin.kyc.index', ['status' => 'pending', 'q' => 'azur', 'page' => 2, 'autre' => 'x']))->assertOk()
-            ->assertSee('Pharmacie &lt;Azur&gt;', false)->assertSee('À valider (45)')->assertSee('Validées (9)')
-            ->assertSee('10/12/2026')->assertSee('Page 2 sur 3')->assertSee('q=azur&amp;page=3', false);
+            ->assertSee('Pharmacie &lt;Azur&gt;', false)->assertSeeInOrder(['À examiner', '45', 'Complément demandé', '2', 'Validé', '9'])
+            ->assertSee('10 déc. 2026')->assertSee('page 2 sur 3')->assertSee('q=azur&amp;page=3', false);
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'applications?status=pending&q=azur&page=2'));
     }
 
@@ -60,7 +68,7 @@ class PharmacyReviewTest extends TestCase
         $this->signIn('ref');
         $this->api['GET applications/OFF-0200'] = [200, ['data' => $this->application(['same_agrement' => [['code' => 'OFF-0001', 'name' => 'Ancienne', 'status' => 'active']]])]];
         $this->get(route('admin.kyc.show', 'OFF-0200'))->assertOk()
-            ->assertSee('quand les trois pièces sont conformes')->assertSee('Ancienne (OFF-0001)')->assertDontSee('signature=x');
+            ->assertSee('0 validée sur 3')->assertSee('déjà utilisé')->assertSee('Ancienne (OFF-0001)')->assertDontSee('signature=x');
 
         // Le lien signé est demandé au moment de l'ouverture.
         $this->get(route('admin.kyc.document', ['OFF-0200', 'facade']))->assertRedirect('http://api.test/storage/facade?signature=x');
@@ -71,7 +79,7 @@ class PharmacyReviewTest extends TestCase
         $this->assertSentBody('documents/facade', ['check' => 'ok']);
 
         $this->api['GET applications/OFF-0200'] = [200, ['data' => $this->application(check: 'ok')]];
-        $this->get(route('admin.kyc.show', 'OFF-0200'))->assertDontSee('quand les trois pièces sont conformes');
+        $this->get(route('admin.kyc.show', 'OFF-0200'))->assertSee('3 validées sur 3');
     }
 
     public function test_rg21_decision_reports_api_errors_and_sms_failure(): void
@@ -105,18 +113,19 @@ class PharmacyReviewTest extends TestCase
     public function test_pharmacies_list_sheet_and_activity(): void
     {
         $this->signIn('ref');
-        $this->api['GET pharmacies'] = [200, ['data' => [$this->pharmacy(['garde_until' => '2026-12-12T08:00:00+00:00'])], 'meta' => self::META, 'counts' => ['active' => 1, 'inactive' => 0, 'suspended' => 2, 'removed' => 0]]];
-        $this->get(route('admin.pharmacies.index'))->assertOk()->assertSee('Toutes (3)')->assertSee('De garde')->assertSee('BX-0141')->assertDontSee('pas encore relié')
-            ->assertSee('title="Pharmacies" class="nav-item active"', false)->assertDontSee('title="Tableau de bord" class="nav-item active"', false);
+        $this->api['GET pharmacies'] = [200, ['data' => [$this->pharmacy(['garde_until' => '2026-12-12T08:00:00+00:00'])], 'meta' => self::META, 'counts' => ['active' => 1, 'inactive' => 0, 'suspended' => 2, 'removed' => 0, 'stale' => 0]] + $this->api['GET pharmacies'][1]];
+        $this->get(route('admin.pharmacies.index'))->assertOk()->assertSeeInOrder(['Toutes', '3', 'Actives', '1', 'Suspendues', '2'])->assertSee('Pharmacie Saint-Joseph')->assertSee('De garde')
+            ->assertSee('title="Pharmacies" class="nav on"', false)->assertDontSee('title="Tableau de bord" class="nav on"', false);
 
         $this->showPharmacy();
         $this->get(route('admin.pharmacies.show', 'OFF-0141'))->assertOk()
-            ->assertSee('80 %')->assertSee('1 min 35 s')->assertSee('4,5 / 5')->assertSee('MCI, SANLAM')->assertSee('Dr Koffi Jean')->assertDontSee('Réactiver');
+            ->assertSeeInOrder(['Codes remis · 30 j', '12', '+20 %', 'Taux de réponse', '80 %', 'Délai médian', '1 min 35'])->assertSee('6 requêtes successives sans réponse (seuil : 5)')
+            ->assertSeeInOrder(['MCI', 'SANLAM'])->assertSee('Dr Koffi Jean')->assertSee('Code remis · RP-1')->assertDontSee('Réactiver');
         $this->showPharmacy(['status' => 'removed'], ['answer_rate' => null, 'avg_answer_seconds' => null, 'rating' => null]);
         $this->get(route('admin.pharmacies.show', 'OFF-0141'))->assertOk()->assertSee('refaire une inscription')->assertDontSee('name="status"', false);
 
         $this->api['GET pharmacies/OFF-0141/activity'] = [200, ['data' => [['id' => 1, 'member' => null, 'action' => 'Code remis', 'target' => 'RP-1', 'device' => null, 'created_at' => '2026-12-11T09:05:00+00:00']], 'meta' => self::META]];
-        $this->get(route('admin.pharmacies.activity', 'OFF-0141'))->assertOk()->assertSee('Code remis')->assertSee('11/12/2026 09:05');
+        $this->get(route('admin.pharmacies.activity', 'OFF-0141'))->assertOk()->assertSee('Code remis')->assertSee('11 déc. 2026 · 09:05');
 
         $this->api['GET pharmacies/OFF-9999'] = [404, ['message' => 'Élément introuvable.']];
         $this->get(route('admin.pharmacies.show', 'OFF-9999'))->assertNotFound()->assertSee('Élément introuvable.');

@@ -13,14 +13,16 @@ class FinanceTest extends TestCase
     {
         $this->signIn('fin');
         $this->api['GET subscriptions'] = [200, [
-            'data' => [['client' => ['id' => 'RP-48213', 'name' => 'Awa Koné'], 'plan' => 'annuel', 'price' => 4000, 'starts_at' => '2026-01-10', 'ends_at' => '2027-01-10', 'status' => 'active', 'created_at' => '2026-01-10T08:00:00+00:00']],
+            'data' => [['client' => ['id' => 'RP-48213', 'name' => 'Awa Koné', 'phone' => '0708123456'], 'plan' => 'annuel', 'price' => 4000, 'starts_at' => '2026-01-10', 'ends_at' => '2027-01-10', 'status' => 'active', 'paid_with' => 'wave', 'created_at' => '2026-01-10T08:00:00+00:00']],
             'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1],
-            'summary' => ['active' => ['mensuel' => ['label' => 'Mensuel', 'price' => 500, 'subscribers' => 12], 'annuel' => ['label' => 'Annuel', 'price' => 4000, 'subscribers' => 3]], 'month' => ['subscriptions' => 5, 'amount' => 6500]],
-        ]];
+        ] + $this->subscriptions()];
+        $this->api['GET subscriptions'][1]['summary']['month'] = ['subscriptions' => 5, 'amount' => 6500];
+        $this->api['GET subscriptions'][1]['plans'][0]['subscribers'] = 12;
+        $this->api['GET subscriptions'][1]['plans'][2]['subscribers'] = 3;
 
         $this->get(route('admin.subscriptions.index', ['status' => 'ending', 'plan' => 'annuel']))->assertOk()
-            ->assertSeeInOrder(['Mensuel · 500 F', '12', 'Annuel · 4 000 F', '3', 'Souscrits ce mois-ci', '5', '6 500 F', 'RP-48213', 'Annuel', '4 000 F', '10/01/2027'])
-            ->assertDontSee('pas encore relié');
+            ->assertSeeInOrder(['Mensuel', '500 F', '12', 'abonnés actifs', 'Annuel', '4 000 F', '3', 'abonnés actifs', 'Taux de renouvellement', 'Awa Koné', 'Annuel', '10 janv. 2027', 'Wave', 'Actif'])
+            ->assertDontSee(route('admin.subscriptions.plan', 'mensuel')); // finances : lecture seule
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'subscriptions?status=ending&plan=annuel'));
     }
 
@@ -28,14 +30,14 @@ class FinanceTest extends TestCase
     {
         $this->signIn('fin');
         $payment = ['ref' => 'PAY-1', 'client' => ['id' => 'RP-48213', 'name' => 'Awa Koné'], 'purpose' => 'subscription', 'method' => 'wave', 'amount' => 4000, 'status' => 'failed', 'plan' => 'annuel', 'paid_at' => null, 'created_at' => '2026-12-10T08:00:00+00:00'];
-        $this->api['GET payments'] = [200, ['data' => [$payment], 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1], 'total_success' => 125000]];
+        $this->api['GET payments'] = [200, ['data' => [$payment], 'meta' => ['current_page' => 1, 'last_page' => 1, 'total' => 1], 'total_success' => 125000] + $this->api['GET payments'][1]];
         $this->api['GET payments/PAY-1'] = [200, ['data' => $payment + ['provider_ref' => 'WV-99', 'phone' => '0708123456', 'failure_reason' => 'Solde insuffisant', 'subscription' => null, 'reservation' => null]]];
 
         $this->get(route('admin.payments.index', ['method' => 'wave', 'status' => 'failed', 'q' => '', 'from' => '2026-12-01']))->assertOk()
-            ->assertSee('125 000 F')->assertSeeInOrder(['PAY-1', 'Abonnement · Annuel', 'Wave', '4 000 F', 'Échoué']);
+            ->assertSeeInOrder(['Encaissé ce mois', 'Taux d’échec', '—', 'PAY-1', 'Awa Koné', 'Abonnement annuel', 'Wave', '4 000 F', 'Échoué']);
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'payments?method=wave&status=failed&from=2026-12-01'));
 
-        $this->get(route('admin.payments.show', 'PAY-1'))->assertOk()->assertSee('Solde insuffisant')->assertSee('WV-99')->assertSee('0708123456');
+        $this->get(route('admin.payments.show', 'PAY-1'))->assertOk()->assertSee('Solde insuffisant')->assertSee('WV-99')->assertSee(tel('0708123456'));
     }
 
     public function test_treasury_of_a_month(): void
@@ -48,11 +50,12 @@ class FinanceTest extends TestCase
         ])]];
 
         $this->get(route('admin.treasury.index', ['month' => '2026-11']))->assertOk()
-            ->assertSee('Novembre 2026')->assertSeeInOrder(['13 200 F', 'Dû aux pharmacies', '300 F', 'Gestes commerciaux', '-500 F', 'Les Flamboyants', '10', '300 F']);
-        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'treasury?month=2026-11'));
+            ->assertSeeInOrder(['Novembre 2026', 'Encaissements bruts', 'Revenu net RapidPharma', 'Revenus nets par mois', 'Part des frais due aux pharmacies', '300 F', 'Les Flamboyants', '10 réservations', '300 F', 'Historique des transactions', 'Aucun mouvement sur la période.']);
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'treasury/transactions?month=2026-11&period=month'));
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'treasury?month=2026-11&period=month'));
 
         $this->get(route('admin.treasury.index', ['month' => 'nimporte']))->assertOk();
-        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'treasury?month='.now()->format('Y-m')));
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'treasury?month='.now()->format('Y-m').'&period=month'));
     }
 
     public function test_health_figures_and_masked_groups(): void
@@ -65,7 +68,8 @@ class FinanceTest extends TestCase
         ])]];
 
         $this->get(route('admin.sante.index', ['month' => '2026-12']))->assertOk()
-            ->assertSeeInOrder(['42', 'Prises des 30 derniers jours', '20', '100', '80', 'Observance', '80 %', 'Armoire à pharmacie', 'Trop peu de patients (moins de 5)']);
+            ->assertSeeInOrder(['Rappels de médication', 'Prises confirmées', '80', '80 %', 'Ignorées', '5 %', 'Non notées', '15 %', 'Observance', '80 %', 'Boîte à pharmacie', 'Trop peu de patients (moins de 5)'])
+            ->assertDontSee('Awa');
         Http::assertSent(fn (Request $r) => str_ends_with($r->url(), 'health?month=2026-12'));
     }
 
