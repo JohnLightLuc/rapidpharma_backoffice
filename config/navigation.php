@@ -27,6 +27,7 @@ return [
     ]],
     ['section' => 'Configuration', 'items' => [
         ['params', 'Paramètres de recherche', 'tune', 'admin.params.edit'],
+        ['params', 'Entreprise & contacts', 'business', 'admin.company.edit'],
         ['admins', 'Administrateurs & journal', 'admin_panel_settings', 'admin.admins.index'],
     ]],
 ];

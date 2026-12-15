@@ -33,6 +33,7 @@ abstract class TestCase extends BaseTestCase
             'GET articles' => [200, $list + ['counts' => ['review' => 0, 'reported' => 0, 'published' => 0, 'removed' => 0, 'all' => 0], 'summary' => ['published' => 0, 'shares' => 0, 'types' => []]]],
             'GET pricing' => [200, ['data' => $this->pricing()]],
             'GET params' => [200, ['data' => $this->params()]],
+            'GET company' => [200, ['data' => $this->company()]],
             'GET admins' => [200, ['data' => [$this->account()]]],
             'GET roles' => [200, ['data' => collect(config('roles'))->map(fn ($r, $k) => ['role' => $k, 'label' => $r['label'], 'description' => $r['description']])->values()->all()]],
             'GET journal' => [200, $list],
@@ -138,6 +139,19 @@ abstract class TestCase extends BaseTestCase
         $values = ['radius_default' => 3, 'radius_max' => 10, 'response_timeout' => 30, 'code_validity_hours' => 24, 'unanswered_alert_after' => 5];
 
         return ['values' => $values, 'defaults' => $values, 'updated_at' => null, 'pharmacies' => []];
+    }
+
+    protected function company(): array
+    {
+        $values = [
+            'name' => 'RapidPharma', 'legal_name' => 'SKATCHI SARL', 'rccm' => null, 'address' => "Abidjan, Côte d'Ivoire", 'email' => 'contact@rapidpharma.ci',
+            'phone' => null, 'whatsapp' => null, 'hours' => null, 'facebook' => null, 'instagram' => null, 'linkedin' => null,
+            'client_ios' => null, 'client_android' => null, 'pharmacy_ios' => null, 'pharmacy_android' => null,
+            'terms_url' => 'https://rapid-pharma.adjemin.com/mentions-legales#cgu', 'privacy_url' => 'https://rapid-pharma.adjemin.com/mentions-legales#confidentialite',
+            'legal_url' => 'https://rapid-pharma.adjemin.com/mentions-legales', 'terms_version' => '2026-12-01',
+        ];
+
+        return ['values' => $values, 'defaults' => $values, 'updated_at' => null];
     }
 
     /** Compte tel que l'API le renvoie, avec les droits du rôle. */

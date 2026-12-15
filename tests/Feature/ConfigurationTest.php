@@ -58,6 +58,25 @@ class ConfigurationTest extends TestCase
         $this->assertSentBody('PUT', 'admin/params', ['radius_default' => 2.5, 'radius_max' => 12, 'response_timeout' => 30, 'code_validity_hours' => 24, 'unanswered_alert_after' => 5]);
     }
 
+    public function test_company_info_is_shown_and_sent_with_empty_fields_as_null(): void
+    {
+        $values = $this->company()['values'];
+        $this->signIn('tech');
+        $this->api['PUT company'] = [200, ['data' => ['values' => $values, 'defaults' => $values, 'updated_at' => '2026-12-15T08:00:00+00:00']]];
+
+        $this->get(route('admin.company.edit'))->assertOk()
+            ->assertSee('name="terms_version" value="2026-12-01"', false)->assertDontSee('par défaut SKATCHI SARL')->assertSee('Enregistrer les informations')
+            ->assertSee('Informations de l’entreprise');
+        $this->put(route('admin.company.update'), ['phone' => ' +225 07 00 00 00 00 ', 'facebook' => '', 'autre' => 'x'] + array_filter($values))->assertSessionHas('status');
+        $this->assertSentBody('PUT', 'admin/company', array_replace($values, ['phone' => '+225 07 00 00 00 00']));
+    }
+
+    public function test_company_info_is_read_only_without_write_access(): void
+    {
+        $this->signIn('lecture');
+        $this->get(route('admin.company.edit'))->assertForbidden();
+    }
+
     public function test_admins_list_detail_and_changes(): void
     {
         $this->signIn();

@@ -168,6 +168,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::middleware('access:params')->group(function () {
             Route::get('parametres', [Admin\ParamsController::class, 'edit'])->name('params.edit');
             Route::put('parametres', [Admin\ParamsController::class, 'update'])->middleware('access:params,w')->name('params.update');
+            Route::get('entreprise', [Admin\CompanyController::class, 'edit'])->name('company.edit');
+            Route::put('entreprise', [Admin\CompanyController::class, 'update'])->middleware('access:params,w')->name('company.update');
         });
         Route::middleware('access:admins')->group(function () {
             Route::get('administrateurs', [Admin\AdminController::class, 'index'])->name('admins.index');
